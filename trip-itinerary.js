@@ -7,7 +7,7 @@
  const DRAFT_KEY='thailand-living-map:itinerary-draft:v1';
  const params=new URLSearchParams(location.search);
  let mode=['itinerary','calendar'].includes(params.get('view'))?'itinerary':'explore';
- let itineraryView=params.get('panel')==='timeline'?'timeline':'map';
+ let itineraryView=['timeline','all'].includes(params.get('panel'))?params.get('panel'):'map';
  let calendarDate=Math.max(6,Math.min(16,Math.trunc(Number(params.get('date'))||0)||7));
  const linkedDay=days.find(d=>d.id===params.get('day'));
  if(!params.get('date'))calendarDate=Number(linkedDay?.date.match(/Jan (\d+)/)?.[1])||(params.get('tripCity')==='Chiang Mai'?13:7);
@@ -43,17 +43,43 @@
  }
  function syncItineraryDate(){const d=calendarDay();tripCity=calendarCity();day=d?.id||'unassigned';}
  function setItineraryView(next){
-  itineraryView=next==='timeline'?'timeline':'map';
-  const panel=$('itinerary-timeline'),open=mode==='itinerary'&&itineraryView==='timeline';
+  itineraryView=['timeline','all'].includes(next)?next:'map';
+  const panel=$('itinerary-timeline'),open=mode==='itinerary'&&itineraryView!=='map';
   panel.hidden=!open;document.body.classList.toggle('timeline-mode',open);
   if(mode==='itinerary'){
-   const b=$('discover-toggle');b.querySelector('.discover-button-label').textContent=open?'MAP':'TIMELINE';b.setAttribute('aria-label',open?'Show itinerary map':'Show itinerary timeline');
+   const b=$('discover-toggle');b.querySelector('.discover-button-label').textContent=open?'MAP':'LIST';b.setAttribute('aria-label',open?'Return to itinerary map':'Open itinerary list');b.setAttribute('aria-expanded','false');
    b.querySelector('svg').innerHTML=open?'<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/>':'<path d="M8 5h13M8 12h13M8 19h13"/><circle cx="3" cy="5" r="1"/><circle cx="3" cy="12" r="1"/><circle cx="3" cy="19" r="1"/>';
   }else{
    $('discover-toggle').querySelector('svg').innerHTML='<circle cx="10.8" cy="10.8" r="6.7"/><path d="m16 16 5 5"/>';
   }
-  if(!open&&map)map.invalidateSize({pan:false});
+  $('calendar-strip').querySelectorAll('[data-itinerary-view]').forEach(b=>{const on=b.dataset.itineraryView===itineraryView;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
+  if(!open&&map)requestAnimationFrame(()=>map.invalidateSize({pan:false}));
   setUrl();
+ }
+ function switchItineraryView(next){
+  closeDetails();setDiscoverOpen(false);setItineraryView(next);
+  $('itinerary-timeline').scrollTop=0;render(true);
+ }
+ function overviewHtml(){
+  const sections=Array.from({length:11},(_,i)=>{
+   const n=i+6,d=days.find(x=>new RegExp('Jan '+n+'(?:\\D|$)').test(x.date))||{id:'extra-'+n,city:n>=13?'Chiang Mai':'Bangkok',short:'Open day',stops:[],color:'#7655ED'};
+   const names=dayIds(d).map(lookup).filter(Boolean);
+   const ev=calendarEvents.filter(e=>n>=e.from&&n<=e.to&&e.city===d.city);
+   const label=new Date(Date.UTC(2027,0,n)).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+   return '<article class="overview-day"><button type="button" class="overview-day-head" data-open-date="'+n+'"><span class="overview-date" style="--route-color:'+d.color+'">'+n+'</span><span><strong>'+escapeText(label)+' · '+escapeText(d.city)+'</strong><small>'+escapeText(d.short)+' · '+names.length+' stops</small></span><span aria-hidden="true">›</span></button>'+
+    (names.length?'<ol>'+names.map(p=>'<li>'+escapeText(p.name)+'</li>').join('')+'</ol>':'<p class="overview-empty">No planned stops yet</p>')+
+    (ev.length?'<details class="overview-events"><summary>'+ev.length+' events & exhibitions</summary>'+ev.map(e=>'<p><strong>'+escapeText(e.title)+'</strong><br>'+escapeText(e.when)+'</p>').join('')+'</details>':'')+'</article>';
+  }).join('');
+  return '<div class="cal-heading"><h2>Full trip itinerary</h2><p>Jan 6–16, 2027 · Bangkok & Chiang Mai</p></div><p class="cal-note">Select any day to open its editable timeline.</p>'+sections;
+ }
+ function selectCalendarDate(n){
+  if(!Number.isInteger(n)||n<6||n>16)return;
+  calendarDate=n;syncItineraryDate();closeDetails();setDiscoverOpen(false);
+  if(itineraryView==='all')setItineraryView('timeline');
+  $('itinerary-timeline').scrollTop=0;render();
+  const button=$('calendar-strip').querySelector('[data-cal-date="'+n+'"]');
+  const scroller=$('calendar-strip').querySelector('.calendar-days');
+  if(button&&scroller)scroller.scrollLeft=Math.max(0,button.offsetLeft-scroller.offsetLeft-(scroller.clientWidth-button.offsetWidth)/2);
  }
  function findNearby(){
   if(!showNear||!state.places.length)return [];
@@ -247,7 +273,7 @@
   if(!valid(p))return;
   const col=e.kind==='timed'?'#e34e97':e.kind==='tentative'?'#d89945':'#7655ed';
   const icon=orderedPin(p,col,label,true,true);
-  L.marker(point(p),{icon,zIndexOffset:1050,title:e.title}).addTo(markers).on('click',()=>{closeDetails();setItineraryView('timeline');requestAnimationFrame(()=>$('cal-event-'+e.id)?.scrollIntoView({block:'nearest'}));});
+  L.marker(point(p),{icon,zIndexOffset:1050,title:e.title}).addTo(markers).on('click',()=>{closeDetails();switchItineraryView('timeline');requestAnimationFrame(()=>$('cal-event-'+e.id)?.scrollIntoView({block:'nearest'}));});
  }
  function renderCalendar(preserveView=false){
   if(!map||!markers)return true;
@@ -276,7 +302,7 @@
    (d?listOneDay(d):'<p class="cal-note">No itinerary assigned to this date. City is a planning assumption.</p>')+
    (d?'<details class="cal-route-options"><summary>Route options</summary><div class="cal-options"><label><input type="checkbox" id="cal-show-near" '+(showNear?'checked':'')+'> Nearby alternatives</label><label>Within <select id="cal-radius"><option value="1" '+(radiusKm===1?'selected':'')+'>1 km</option><option value="3" '+(radiusKm===3?'selected':'')+'>3 km</option><option value="7" '+(radiusKm===7?'selected':'')+'>7 km</option><option value="20" '+(radiusKm===20?'selected':'')+'>20 km</option></select></label><button type="button" id="cal-reset">Reset draft</button></div></details>'+alternativesHtml(nearby):'')+
    '<p class="cal-note">Numbered pins follow the route. E-numbered events are optional, not scheduled stops. A small clock marks a route stop with a calendar event. Map lines indicate sequence, not directions.</p>';
-  searchRoutePlaces();
+  if(itineraryView==='all')$('itinerary-timeline').innerHTML=overviewHtml();else searchRoutePlaces();
   if(!preserveView){if(points.length>1)map.fitBounds(points,{paddingTopLeft:[36,95],paddingBottomRight:[36,45],maxZoom:14,animate:false});else if(points.length)map.setView(points[0],13,{animate:false});else map.setView(city==='Bangkok'?[13.746,100.534]:[18.788,98.986],12,{animate:false});}
   return true;
  }
@@ -292,7 +318,17 @@
    .route-card-details{margin:7px 0 0;color:var(--ui-muted);font:500 11px/1.4 DM Sans,sans-serif}.route-card-details summary{cursor:pointer;color:var(--ui-primary);padding:4px 0}.route-card-details p{margin:6px 0}.route-actions{display:flex;gap:5px;flex-wrap:wrap}.route-actions button,.route-search-item{border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-chip);color:var(--ui-text);padding:7px;font:650 11px DM Sans,sans-serif}.route-actions button:disabled{opacity:.4}.route-event-time{margin:5px 0 0 35px;color:var(--ui-accent);font:700 11px DM Sans,sans-serif}
    .leg-connector{margin:0 0 0 24px;color:var(--ui-muted);font:600 11px/1.4 DM Sans,sans-serif}.leg-connector summary{display:flex;gap:8px;align-items:center;list-style:none;min-height:33px;cursor:pointer}.leg-connector summary::-webkit-details-marker{display:none}.leg-dots{font-size:20px;color:var(--ui-primary)}.leg-distance{font-weight:500}.leg-chevron{margin-left:auto;margin-right:12px}.leg-expanded{padding:4px 0 10px 17px}.leg-expanded p{margin:4px 0}.leg-expanded a{color:var(--ui-primary);display:inline-block;margin:5px 10px 3px 0;font-weight:700;text-decoration:underline}
    .route-add{margin:12px 0;border:1px dashed var(--ui-primary);border-radius:13px;background:var(--ui-panel);padding:11px;color:var(--ui-text);font:650 13px DM Sans,sans-serif}.route-add summary{cursor:pointer;color:var(--ui-primary)}.route-search-label{display:block;font-size:11px;color:var(--ui-muted);margin:10px 0}.route-search-label input{display:block;width:100%;margin-top:5px;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-chip);color:var(--ui-text);padding:10px;font-size:16px}.route-search-item{width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;margin:4px 0;padding:10px}.route-evening{padding:8px;border-radius:10px;background:var(--ui-panel)}
-   #itinerary-timeline{position:absolute;inset:0;z-index:550;background:var(--ui-bg);color:var(--ui-text);overflow:auto;overscroll-behavior:contain;padding:90px 16px max(24px,env(safe-area-inset-bottom));font-family:DM Sans,sans-serif}
+   #itinerary-timeline{position:absolute;inset:100px 0 0;z-index:700;background:var(--ui-bg);color:var(--ui-text);overflow:auto;overscroll-behavior:contain;padding:12px 16px max(24px,env(safe-area-inset-bottom));font-family:DM Sans,sans-serif;touch-action:pan-y;isolation:isolate}
+   html[data-design][data-ui-theme] .masthead{z-index:1200!important;pointer-events:auto!important}
+   html[data-design][data-ui-theme] .masthead button{pointer-events:auto!important;touch-action:manipulation}
+   .timeline-mode .map-wrap{pointer-events:none!important}
+   .timeline-mode .map-wrap #map{visibility:hidden}
+   #calendar-strip{position:absolute!important;z-index:850!important;top:10px;left:10px;right:auto;pointer-events:auto!important;touch-action:pan-x!important;max-width:calc(100% - 70px);}
+   .timeline-mode #calendar-strip{max-width:calc(100% - 20px);width:min(550px,calc(100% - 20px))!important}
+   .calendar-scroll-row{display:flex;gap:3px;align-items:center;min-width:0}.calendar-scroll-row .calendar-days{flex:1;min-width:0;touch-action:pan-x!important;overscroll-behavior-x:contain;cursor:grab;-webkit-overflow-scrolling:touch;position:relative}.calendar-scroll-row .calendar-days button{touch-action:pan-x!important;flex:0 0 34px}.date-arrow{width:23px;height:36px;flex:none;border:0;border-radius:8px;color:var(--ui-primary);background:var(--ui-chip);font-size:18px;line-height:1;touch-action:manipulation}
+   .cal-nav-row{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:5px}.cal-nav-row #calendar-summary{margin:0;font-size:9px;white-space:normal;flex:1;min-width:0}.cal-view-buttons{display:flex;gap:2px;flex:none;background:var(--ui-chip);border-radius:8px;padding:2px}.cal-view-buttons button{border:0;background:transparent;color:var(--ui-muted);font:700 10px/1 DM Sans,sans-serif;padding:6px 7px;border-radius:6px;touch-action:manipulation}.cal-view-buttons button.active{background:var(--ui-primary);color:white}
+   .overview-day{margin:0 0 12px;border:1px solid var(--ui-border);border-radius:14px;background:var(--ui-panel);padding:10px}.overview-day-head{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:var(--ui-text);text-align:left;padding:0}.overview-day-head span:nth-child(2){flex:1;min-width:0}.overview-day-head strong,.overview-day-head small{display:block}.overview-day-head strong{font-size:13px}.overview-day-head small{color:var(--ui-muted);font-size:11px;margin-top:3px}.overview-date{display:grid;place-items:center;width:33px;height:33px;flex:none;border-radius:10px;background:var(--route-color);color:#fff;font-weight:800}.overview-day ol{padding-left:32px;margin:10px 0;color:var(--ui-text);font-size:12px;line-height:1.6}.overview-day li{padding-left:3px}.overview-empty,.overview-events{font-size:11px;color:var(--ui-muted);margin:8px 0 0}.overview-events summary{color:var(--ui-primary);cursor:pointer}.overview-events p{line-height:1.4;margin:7px 0}
+   #calendar-strip .calendar-days::-webkit-scrollbar{display:none}
    .timeline-mode #locate{visibility:hidden}
    .timeline-mode #calendar-strip{width:min(530px,calc(100vw - 76px))}
    #itinerary-timeline .trip-stop,#itinerary-timeline .trip-option,#itinerary-timeline .trip-alternatives,#itinerary-timeline .trip-wellness{background:var(--ui-panel);color:var(--ui-text);border-color:var(--ui-border)}
@@ -330,18 +366,23 @@
    @media(max-width:850px){html[data-ui-theme] .masthead .mode-picker{max-width:210px!important}html[data-ui-theme] .masthead .mode-picker button{font-size:10px!important;padding:7px 5px!important}html[data-ui-theme] #theme-toggle button{min-width:29px!important;padding:5px!important}html[data-ui-theme] #theme-toggle button span{display:none!important}}
   `;
   document.head.appendChild(style);
-  const panel=document.createElement('section');panel.id='itinerary-timeline';panel.hidden=true;panel.setAttribute('aria-label','Daily itinerary timeline');$('map').parentElement.appendChild(panel);
-  $('discover-toggle').addEventListener('click',e=>{if(mode!=='itinerary')return;e.preventDefault();e.stopImmediatePropagation();closeDetails();setDiscoverOpen(false);setItineraryView(itineraryView==='map'?'timeline':'map');},true);
+  const panel=document.createElement('section');panel.id='itinerary-timeline';panel.hidden=true;panel.setAttribute('aria-label','Itinerary list');$('map').closest('.workspace').appendChild(panel);
+  $('discover-toggle').addEventListener('click',e=>{if(mode!=='itinerary')return;e.preventDefault();e.stopImmediatePropagation();closeDetails();setDiscoverOpen(false);switchItineraryView(itineraryView==='map'?'timeline':'map');},true);
   wireRouteDrag(panel);
   panel.addEventListener('input',e=>{if(e.target.id==='route-search')searchRoutePlaces(e.target.value);});
-  panel.addEventListener('click',e=>{const m=e.target.closest('[data-route-move]');if(m){moveStop(m.dataset.routeMove,dayIds(calendarDay()).indexOf(m.dataset.routeMove)+Number(m.dataset.routeDir));return;}if(e.target.closest('#cal-reset')){resetDraft();return;}if(e.target.closest('[data-trip-focus]'))setItineraryView('map');tripClick(e);});
+  panel.addEventListener('click',e=>{const open=e.target.closest('[data-open-date]');if(open){selectCalendarDate(Number(open.dataset.openDate));return;}const m=e.target.closest('[data-route-move]');if(m){moveStop(m.dataset.routeMove,dayIds(calendarDay()).indexOf(m.dataset.routeMove)+Number(m.dataset.routeDir));return;}if(e.target.closest('#cal-reset')){resetDraft();return;}if(e.target.closest('[data-trip-focus]'))setItineraryView('map');tripClick(e);});
   panel.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-trip-focus]')){e.preventDefault();setItineraryView('map');focus(e.target.dataset.tripFocus);}});
   panel.addEventListener('change',e=>{if(e.target.id==='cal-show-near'){showNear=e.target.checked;render(true);}else if(e.target.id==='cal-radius'){radiusKm=Number(e.target.value)||3;render(true);}});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mode==='itinerary'&&itineraryView==='timeline'){setItineraryView('map');}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mode==='itinerary'&&itineraryView!=='map'){switchItineraryView('map');}});
   const strip=document.createElement('div');strip.id='calendar-strip';strip.hidden=true;
-  strip.innerHTML='<div class="calendar-days" role="group" aria-label="January 2027 trip dates">'+Array.from({length:11},(_,i)=>{const n=i+6;return '<button type="button" data-cal-date="'+n+'" aria-label="January '+n+'" aria-pressed="false"><small>'+new Date(Date.UTC(2027,0,n)).toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})+'</small>'+n+'</button>';}).join('')+'</div><div id="calendar-summary" aria-live="polite"></div>';
-  $('trip-day-picker').after(strip);
-  strip.addEventListener('click',e=>{const b=e.target.closest('[data-cal-date]');if(b){calendarDate=Number(b.dataset.calDate);syncItineraryDate();closeDetails();setDiscoverOpen(false);$('itinerary-timeline').scrollTop=0;setUrl();render();}});
+  strip.innerHTML='<div class="calendar-scroll-row"><button class="date-arrow" type="button" data-scroll-date="-1" aria-label="Earlier dates">‹</button><div class="calendar-days" role="group" aria-label="January 2027 trip dates">'+Array.from({length:11},(_,i)=>{const n=i+6;return '<button type="button" data-cal-date="'+n+'" aria-label="January '+n+'" aria-pressed="false"><small>'+new Date(Date.UTC(2027,0,n)).toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})+'</small>'+n+'</button>';}).join('')+'</div><button class="date-arrow" type="button" data-scroll-date="1" aria-label="Later dates">›</button></div><div class="cal-nav-row"><div id="calendar-summary" aria-live="polite"></div><div class="cal-view-buttons" role="group" aria-label="Itinerary view"><button type="button" data-itinerary-view="map">Map</button><button type="button" data-itinerary-view="timeline">Day</button><button type="button" data-itinerary-view="all">All</button></div></div>';
+  $('map').closest('.workspace').appendChild(strip);
+  const scroller=strip.querySelector('.calendar-days');let mouseDrag=null,suppressClick=false;
+  scroller.addEventListener('wheel',e=>{if(scroller.scrollWidth<=scroller.clientWidth)return;scroller.scrollLeft+=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;e.preventDefault();},{passive:false});
+  scroller.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||e.button!==0)return;mouseDrag={x:e.clientX,left:scroller.scrollLeft,moved:false};suppressClick=false;});
+  scroller.addEventListener('pointermove',e=>{if(!mouseDrag||!e.buttons)return;const dx=e.clientX-mouseDrag.x;if(Math.abs(dx)>5){mouseDrag.moved=true;scroller.setPointerCapture(e.pointerId);scroller.scrollLeft=mouseDrag.left-dx;e.preventDefault();}});
+  scroller.addEventListener('pointerup',()=>{suppressClick=!!mouseDrag?.moved;mouseDrag=null;});scroller.addEventListener('pointercancel',()=>{mouseDrag=null;});
+  strip.addEventListener('click',e=>{const v=e.target.closest('[data-itinerary-view]');if(v){switchItineraryView(v.dataset.itineraryView);return;}const a=e.target.closest('[data-scroll-date]');if(a){scroller.scrollBy({left:Number(a.dataset.scrollDate)*110,behavior:'smooth'});return;}const b=e.target.closest('[data-cal-date]');if(b&&!suppressClick)selectCalendarDate(Number(b.dataset.calDate));suppressClick=false;});
  }
 
  function initTrip(){
