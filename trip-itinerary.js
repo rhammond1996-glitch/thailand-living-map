@@ -76,16 +76,28 @@
    (kind==='aux'&&day!=='all'?'<button type="button" data-trip-add="'+escapeText(p.id)+'">Add to today</button>':'')+
    '<button type="button" data-trip-focus="'+escapeText(p.id)+'">Place details &amp; Maps</button></div></div>';
  }
- function putMarker(p,kind,d,index,number){
+ // Render the category glyph and sequence badge inside a single SVG so
+ // legacy pin CSS cannot hide the number or displace the glyph.
+ function orderedPin(p,color,label,event=false,optional=false){
+  const primary=cats(p)[0]||'All';
+  const glyph=symbolSVG(primary,22).replace('<svg class="category-icon"', '<svg x="11" y="10" style="display:block;overflow:visible;color:#fff;stroke:#fff"');
+  const badge=String(label);
+  const badgeR=badge.length>1?10:9;
+  const html='<svg class="route-glyph-svg" style="display:block;width:44px;height:52px;overflow:visible;filter:drop-shadow(0 3px 4px rgba(15,26,64,.30))" viewBox="0 0 44 52" width="44" height="52" aria-hidden="true" focusable="false">'+
+    '<path d="M22 2.8C11.4 2.8 3.9 10.4 3.9 21c0 11.9 12.8 23.5 18.1 28.2C27.3 44.5 40.1 32.9 40.1 21 40.1 10.4 32.6 2.8 22 2.8Z" fill="'+color+'" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/>'+
+    glyph+
+    '<circle cx="35" cy="9" r="'+badgeR+'" fill="'+(optional?'#fff':'#182440')+'" stroke="'+(optional?color:'#fff')+'" stroke-width="1.5"/>'+
+    '<text x="35" y="9.4" text-anchor="middle" dominant-baseline="central" style="font:800 '+(badge.length>1?'9':'11')+'px DM Sans,Arial,sans-serif;fill:'+(optional?'#182440':'#fff')+';stroke:none;display:block;opacity:1">'+escapeText(badge)+'</text>'+
+    (event&&!optional?'<circle cx="7" cy="32" r="7.2" fill="#fff" stroke="#7655ed" stroke-width="1.4"/><path d="M7 28v4l2.6 1.7" fill="none" stroke="#7655ed" stroke-width="1.6" stroke-linecap="round"/>':'')+
+    '</svg>';
+  return L.divIcon({html,className:'map-marker map-glyph-marker ordered-route-pin',iconSize:[44,52],iconAnchor:[22,49]});
+ }
+ function putMarker(p,kind,d,index,number,hasEvent=false){
   if(!valid(p))return;
   let marker;
   if(kind==='primary'){
-   const html='<span class="ui-trip-pin" style="--trip-color:'+d.color+'" aria-hidden="true">'+
-    '<svg class="ui-trip-shape" viewBox="0 0 44 52" width="44" height="52" focusable="false" aria-hidden="true">'+
-    '<path d="M22 2.8C11.4 2.8 3.9 10.4 3.9 21c0 11.9 12.8 23.5 18.1 28.2C27.3 44.5 40.1 32.9 40.1 21 40.1 10.4 32.6 2.8 22 2.8Z" fill="var(--trip-color)" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/></svg>'+
-    '<span class="ui-trip-number">'+number+'</span></span>';
-   const icon=L.divIcon({html,className:'map-marker trip-number-marker',iconSize:[44,52],iconAnchor:[22,49]});
-   marker=L.marker(point(p),{icon,zIndexOffset:1100,title:p.name}).addTo(markers);
+   const icon=orderedPin(p,d.color,number,hasEvent);
+   marker=L.marker(point(p),{icon,zIndexOffset:1100,title:number+'. '+p.name+(hasEvent?' · calendar event':''),alt:number+'. '+p.name}).addTo(markers);
   }else{
    const dark=document.documentElement.dataset.uiTheme==='night';
    marker=L.circleMarker(point(p),{radius:6,color:dark?'#9ba9c8':'#8897b4',weight:2,opacity:1,fillColor:dark?'#15233f':'#fff',fillOpacity:1}).addTo(markers);
@@ -132,10 +144,11 @@
   markers.clearLayers();markerById.clear();auxMarkers.clear();
   const all=[];
   for(const d of active){
-   const ordered=dayIds(d).map(lookup).filter(valid);
+   const stops=dayIds(d).map(lookup);
+   const ordered=stops.filter(valid);
    // Straight, dashed joins show sequence, never imply a navigable driving route.
    if(ordered.length>1)L.polyline(ordered.map(point),{color:d.color,opacity:.55,weight:3,dashArray:'7,8',interactive:false}).addTo(markers);
-   ordered.forEach((p,i)=>{putMarker(p,'primary',d,i,i+1);all.push(point(p));});
+   stops.forEach((p,i)=>{if(valid(p)){putMarker(p,'primary',d,i,i+1);all.push(point(p));}});
   }
   for(const a of nearby)putMarker(a.p,'aux',null,null,null);
   $('places-list').innerHTML=(state.places.length?active.map(listOneDay).join(''):'<div class="empty">Loading places and route…</div>')+alternativesHtml(nearby);
@@ -219,21 +232,23 @@
  const calendarCity=()=>calendarDay()?.city||(calendarDate>=13?'Chiang Mai':'Bangkok');
  const calendarList=()=>calendarEvents.filter(e=>calendarDate>=e.from&&calendarDate<=e.to);
  const calendarPlace=e=>lookup(e.place)||state.places.find(p=>e.match&&p.city===e.city&&String(p.name).toLowerCase().includes(e.match.toLowerCase()));
- function eventPin(e,p){
+ function eventPin(e,p,label){
   if(!valid(p))return;
   const col=e.kind==='timed'?'#e34e97':e.kind==='tentative'?'#d89945':'#7655ed';
-  const icon=L.divIcon({className:'calendar-event-marker',html:'<span style="background:'+col+'">◷</span>',iconSize:[29,29],iconAnchor:[14,14]});
+  const icon=orderedPin(p,col,label,true,true);
   L.marker(point(p),{icon,zIndexOffset:1050,title:e.title}).addTo(markers).on('click',()=>{closeDetails();setDiscoverOpen(true);requestAnimationFrame(()=>$('cal-event-'+e.id)?.scrollIntoView({block:'nearest'}));});
  }
  function renderCalendar(preserveView=false){
   if(!map||!markers)return true;
   const d=calendarDay(),city=calendarCity(),events=calendarList();
   const planned=d?dayIds(d).map(lookup).filter(Boolean):[];
+  const eventNumber=e=>{const p=calendarPlace(e);const i=p?planned.findIndex(x=>String(x.id)===String(p.id)):-1;return i>=0?String(i+1):'E'+(events.indexOf(e)+1);};
   const mapped=planned.filter(valid),points=mapped.map(point);
   markers.clearLayers();markerById.clear();auxMarkers.clear();
   if(mapped.length>1)L.polyline(points,{color:d.color,opacity:.55,weight:3,dashArray:'7,8',interactive:false}).addTo(markers);
-  mapped.forEach((p,i)=>putMarker(p,'primary',d,i,i+1));
-  events.filter(e=>e.city===city).forEach(e=>{const p=calendarPlace(e);if(valid(p)&&!mapped.some(x=>String(x.id)===String(p.id))){eventPin(e,p);points.push(point(p));}});
+  planned.forEach((p,i)=>{if(valid(p))putMarker(p,'primary',d,i,i+1,events.some(e=>{const ep=calendarPlace(e);return e.city===city&&ep&&String(ep.id)===String(p.id);}));});
+  const eventPlaces=new Set();
+  events.filter(e=>e.city===city).forEach(e=>{const p=calendarPlace(e);if(valid(p)&&!mapped.some(x=>String(x.id)===String(p.id))&&!eventPlaces.has(String(p.id))){eventPin(e,p,eventNumber(e));eventPlaces.add(String(p.id));points.push(point(p));}});
   const title=new Date(Date.UTC(2027,0,calendarDate)).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric',timeZone:'UTC'});
   $('calendar-strip').querySelectorAll('[data-cal-date]').forEach(b=>{const on=Number(b.dataset.calDate)===calendarDate;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
   $('calendar-summary').textContent=city+' · '+planned.length+' stops · '+events.filter(e=>e.city===city).length+' events';
@@ -242,10 +257,10 @@
   $('places-list').innerHTML='<div class="cal-heading"><h2>'+escapeText(title)+'</h2><p>'+escapeText(city)+' · Thailand local time (ICT)</p></div>'+
    (d?.warning?'<p class="cal-note">'+escapeText(d.warning)+'</p>':'')+
    '<div class="cal-section">EVENTS & EXHIBITIONS</div>'+
-   (events.length?events.map(e=>{const p=calendarPlace(e),away=e.city!==city;return '<article class="cal-card" id="cal-event-'+e.id+'"><span class="cal-tag '+e.kind+'">'+(away?'OTHER CITY · ':'')+(e.kind==='timed'?'FIXED TIME':e.kind==='tentative'?'TENTATIVE':'LIMITED RUN')+'</span><strong>'+escapeText(e.title)+'</strong><small>'+escapeText(e.when)+' · '+escapeText(e.venue)+'</small><details><summary>Details & links</summary><p>'+escapeText(e.note)+'</p><div class="cal-links"><a href="'+e.source+'" target="_blank" rel="noopener noreferrer">Event source ↗</a>'+(valid(p)&&!away?'<button type="button" data-trip-focus="'+escapeText(p.id)+'">View venue ↗</button>':'<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(e.venue+' '+e.city+' Thailand')+'">Venue map ↗</a>')+'</div></details></article>';}).join(''):'<p class="cal-note">No date-specific events added yet.</p>')+
+   (events.length?events.map(e=>{const p=calendarPlace(e),away=e.city!==city;return '<article class="cal-card" id="cal-event-'+e.id+'"><span class="cal-tag '+e.kind+'">'+escapeText(eventNumber(e))+' · '+(away?'OTHER CITY · ':'')+(e.kind==='timed'?'FIXED TIME':e.kind==='tentative'?'TENTATIVE':'LIMITED RUN')+'</span><strong>'+escapeText(e.title)+'</strong><small>'+escapeText(e.when)+' · '+escapeText(e.venue)+'</small><details><summary>Details & links</summary><p>'+escapeText(e.note)+'</p><div class="cal-links"><a href="'+e.source+'" target="_blank" rel="noopener noreferrer">Event source ↗</a>'+(valid(p)&&!away?'<button type="button" data-trip-focus="'+escapeText(p.id)+'">View venue ↗</button>':'<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(e.venue+' '+e.city+' Thailand')+'">Venue map ↗</a>')+'</div></details></article>';}).join(''):'<p class="cal-note">No date-specific events added yet.</p>')+
    '<div class="cal-section">OUR ROUTE · FLEXIBLE DRAFT</div>'+
    (planned.length?planned.map((p,i)=>'<button type="button" class="cal-stop" data-trip-focus="'+escapeText(p.id)+'"><span style="background:'+d.color+'">'+(i+1)+'</span><strong>'+escapeText(p.name)+'</strong><small>↗</small></button>').join(''):'<p class="cal-note">No itinerary assigned to this date. City is a planning assumption.</p>')+
-   '<p class="cal-note">Events are suggestions, not reservations or commitments. Map lines indicate sequence, not directions.</p>';
+   '<p class="cal-note">Numbered pins follow the route. E-numbered events are optional, not scheduled stops. A small clock marks a route stop with a calendar event. Map lines indicate sequence, not directions.</p>';
   if(!preserveView){if(points.length>1)map.fitBounds(points,{paddingTopLeft:[36,95],paddingBottomRight:[36,45],maxZoom:14,animate:false});else if(points.length)map.setView(points[0],13,{animate:false});else map.setView(city==='Bangkok'?[13.746,100.534]:[18.788,98.986],12,{animate:false});}
   return true;
  }
