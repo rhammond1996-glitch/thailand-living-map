@@ -644,3 +644,94 @@ window.PLACE_EDITORIAL = {
     ]
   ]
 };
+
+Object.assign(window.PLACE_EDITORIAL,{
+  "bkk-home-centralpark": [
+    "Contemporary mixed-use landmark with landscaped rooftop gardens, Thai design and fragrance stores, and a large food market.",
+    [
+      "Design stores",
+      "Fragrances",
+      "Dining & cafés",
+      "Rooftop park"
+    ]
+  ],
+  "bkk-home-commons": [
+    "Contemporary open-air community hub with food, coffee, social spaces and creative workshops.",
+    [
+      "Food & desserts",
+      "Fragrance workshop",
+      "Community events"
+    ]
+  ],
+  "bkk-home-lumphini": [
+    "Public green space for walks, lakeside exercise and morning downtime.",
+    [
+      "Walking & exercise",
+      "Lake & gardens",
+      "Free public park"
+    ]
+  ],
+  "bkk-home-natural": [
+    "Full-service wellness and nail spa with a head spa and private onsen at the Silom branch.",
+    [
+      "Head spa",
+      "Private onsen",
+      "Massage & nails"
+    ]
+  ],
+  "bkk-home-yunomori": [
+    "Japanese-style bathing and Thai spa treatments in a multi-floor wellness space.",
+    [
+      "Hot & cold baths",
+      "Massage",
+      "Relaxation"
+    ]
+  ],
+  "bkk-home-trigger": [
+    "Silom tattoo and piercing studio offering custom work across multiple artist styles.",
+    [
+      "Conceptual fine line",
+      "Black & grey / realism",
+      "Free consultation",
+      "Piercing"
+    ]
+  ],
+  "bkk-home-oolalab": [
+    "Guided scent discovery and custom perfume blending at level 3 of theCOMMONS Saladaeng.",
+    [
+      "Bespoke fragrance",
+      "Guided workshop",
+      "Book ahead"
+    ]
+  ],
+  "bkk-home-somtum": [
+    "Casual Isan restaurant in Sala Daeng, specializing in bold northeastern Thai dishes.",
+    [
+      "Som tam",
+      "Grilled meats",
+      "Fried chicken"
+    ]
+  ],
+  "bkk-home-stranger": [
+    "Silom Soi 4 drag venue with nightly performances.",
+    [
+      "Drag performances",
+      "Queer nightlife"
+    ]
+  ],
+  "bkk-home-dj": [
+    "Long-running gay nightclub on Silom Soi 2/1.",
+    [
+      "Dance floors",
+      "Late-night music"
+    ]
+  ],
+  "bkk-home-lalaisap": [
+    "Weekday market serving local office workers, with quick meals and inexpensive everyday shopping.",
+    [
+      "Street food",
+      "Clothing & accessories",
+      "Weekday daytime"
+    ]
+  ]
+});

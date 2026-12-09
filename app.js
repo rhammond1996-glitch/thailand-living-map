@@ -237,7 +237,7 @@ function toggleFavorite(id){
  syncFavoriteButtons();
 }
 
-const state={places:[],city:'All',category:'All',query:'',favoritesOnly:false,selected:null,source:'',signature:''};
+const state={places:[],city:'All',category:'All',query:'',favoritesOnly:false,selected:null,source:'',signature:'',homeBase:false,homeGroup:'',homePrevious:null};
 let map,markers,markerById=new Map(),exploreEntries=[],geoLayer=null,loading=false,feedFailed=false;
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
@@ -251,8 +251,11 @@ function clean(rows){
  return rows.map(row=>{const p={};for(const field of FIELDS)p[field]=row[field]??'';p.lat=p.lat===''||p.lat===null?null:Number(p.lat);p.lng=p.lng===''||p.lng===null?null:Number(p.lng);return p;})
  .filter(p=>{if(!p.id||!p.name||seen.has(String(p.id))||['hidden','archived'].includes(String(p.status).toLowerCase()))return false;seen.add(String(p.id));return true;});
 }
+const homeGroups=()=>window.HOME_BASE_GROUPS||[];
+function homeIds(group=state.homeGroup){return new Set(homeGroups().filter(g=>!group||group==='all'||g.key===group).flatMap(g=>g.ids));}
 function filtered(){
- return state.places.filter(p=>(state.city==='All'||p.city===state.city)&&
+ const home=state.homeBase?homeIds():null;
+ return state.places.filter(p=>(!home||home.has(String(p.id)))&&(state.city==='All'||p.city===state.city)&&
  (state.category==='All'||cats(p).includes(state.category))&&
  (!state.favoritesOnly||favorites.has(String(p.id)))&&
  (!state.query||[p.name,p.city,p.categories,p.location_type,p.address,p.highlights,p.price_note].join(' ').toLowerCase().includes(state.query)))
@@ -327,6 +330,7 @@ function placeCard(p,index=0){
  '<span class="place-go" aria-hidden="true">↗</span></button>'+favoriteButton(p)+'</div></article>';
 }
 function render(preserveView=false){
+ syncHomeBaseUI();
  if(window.renderTripMode&&window.renderTripMode(preserveView))return;
  chips();const list=filtered();
  syncMapAreaSelector();
@@ -564,7 +568,7 @@ function renderPins(list,preserveView=false){
  // means filtered results preserve the precise city/selection the user chose.
  if(!preserveView){
   if(positions.length===1)map.setView(positions[0],14);
-  else if(positions.length>1)map.fitBounds(positions,{paddingTopLeft:[35,70],paddingBottomRight:mobile()?[35,45]:[45,45],maxZoom:state.city==='All'?8:14,animate:false});
+  else if(positions.length>1)map.fitBounds(positions,{paddingTopLeft:[35,70],paddingBottomRight:mobile()?[35,45]:[45,45],maxZoom:state.homeBase?16:state.city==='All'?8:14,animate:false});
   else map.setView(state.city==='Bangkok'?[13.75,100.53]:state.city==='Chiang Mai'?[18.79,98.99]:[16.3,99.5],state.city==='All'?6:12);
   setTimeout(()=>map.invalidateSize({pan:false}),100);
  }
@@ -602,7 +606,7 @@ function updateDiscoverLabel(){
   if(label)label.textContent=route?'ROUTE':'DISCOVER';
   toggle.setAttribute('aria-label',(discoverIsOpen()?'Close ':'Open ')+(route?'route panel':'Discover destinations'));
  }
- if(title)title.textContent=route?'YOUR ROUTE':'DISCOVER';
+ if(title)title.textContent=route?'YOUR ROUTE':state.homeBase?'HOME BASE':'DISCOVER';
  const loc=$('discover-location');
  if(loc)loc.hidden=route;
  const selector=$('map-area-selector');
@@ -636,7 +640,7 @@ function setMapAreaMenuOpen(open,restoreFocus=false){
  if(restoreFocus)button.focus({preventScroll:true});
 }
 function syncMapAreaSelector(){
- const name=state.city==='All'?'All Thailand':state.city;
+ const name=state.homeBase?'Home Base':state.city==='All'?'All Thailand':state.city;
  const button=$('map-area-indicator');
  if(button){
   button.innerHTML=esc(name.toUpperCase())+' <span aria-hidden="true">⌄</span>';
@@ -650,14 +654,65 @@ function syncMapAreaSelector(){
 }
 function chooseCity(city){
  if(!['All','Bangkok','Chiang Mai'].includes(city))return;
+ if(state.homeBase)leaveHomeBase(false);
  state.city=city;closeDetails();
  setMapAreaMenuOpen(false);
  document.querySelectorAll('button[data-city]').forEach(b=>{const on=b.dataset.city===city;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
  syncMapAreaSelector();
  render();
 }
+
+function syncHomeBaseUI(){
+ const panel=$('places-panel'),entry=$('home-base-entry'),hub=$('home-base-hub');
+ if(!panel||!entry||!hub)return;
+ const route=document.body.classList.contains('itinerary-mode'),active=state.homeBase&&!route;
+ panel.classList.toggle('home-base-mode',active);
+ panel.classList.toggle('home-base-hub-only',active&&!state.homeGroup);
+ entry.hidden=route||active;hub.hidden=!active;
+ const title=$('discover-title');if(title)title.textContent=route?'YOUR ROUTE':active?'HOME BASE':'DISCOVER';
+ if(!active)return;
+ const known=new Set(state.places.map(p=>String(p.id)));
+ $('home-base-tiles').innerHTML=homeGroups().map(g=>{
+  const count=g.ids.filter(id=>known.has(id)).length;
+  return '<button type="button" class="home-base-tile" data-home-group="'+esc(g.key)+'" aria-pressed="'+String(state.homeGroup===g.key)+'">'+categoryStamp(g.symbol)+'<strong>'+esc(g.name)+'</strong><small>'+esc(g.note)+'</small><span class="home-base-count">'+count+' places</span></button>';
+ }).join('');
+ const all=state.places.filter(p=>homeIds('all').has(String(p.id)));
+ const current=state.places.filter(p=>homeIds().has(String(p.id)));
+ $('home-base-map').textContent=state.homeGroup&&state.homeGroup!=='all'?'View '+current.length+' places on map':'View all '+all.length+' places on map';
+ const n=current.filter(p=>!coords(p)).length;
+ $('home-base-note').textContent=n?n+' address-verified '+(n===1?'place has':'places have')+' directions in the list; exact pins not confirmed.':'Select a category or explore the neighborhood map.';
+ $('home-base-reset-group').hidden=!state.homeGroup;
+}
+function enterHomeBase(){
+ if(document.body.classList.contains('itinerary-mode'))return;
+ if(!state.homeBase)state.homePrevious={city:state.city,category:state.category,query:state.query,favoritesOnly:state.favoritesOnly};
+ state.homeBase=true;state.homeGroup='';state.city='Bangkok';state.category='All';state.query='';state.favoritesOnly=false;
+ $('place-search').value='';setFilterOpen(false);closeDetails();render();
+ $('home-base-back').focus({preventScroll:true});
+}
+function leaveHomeBase(redraw=true){
+ if(!state.homeBase)return;
+ const prev=state.homePrevious||{city:'Bangkok',category:'All',query:'',favoritesOnly:false};
+ Object.assign(state,prev,{homeBase:false,homeGroup:'',homePrevious:null});
+ $('place-search').value=state.query;
+ document.querySelectorAll('button[data-city]').forEach(b=>{const on=b.dataset.city===state.city;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
+ if(redraw){closeDetails();render();$('home-base-entry').focus({preventScroll:true});}
+}
+function initHomeBase(){
+ $('home-base-entry').addEventListener('click',enterHomeBase);
+ $('home-base-back').addEventListener('click',()=>leaveHomeBase());
+ $('home-base-tiles').addEventListener('click',e=>{
+  const b=e.target.closest('[data-home-group]');if(!b||!homeGroups().some(g=>g.key===b.dataset.homeGroup))return;
+  state.homeGroup=state.homeGroup===b.dataset.homeGroup?'':b.dataset.homeGroup;render();
+  $('home-base-tiles').querySelector('[data-home-group="'+b.dataset.homeGroup+'"]')?.focus({preventScroll:true});
+ });
+ $('home-base-reset-group').addEventListener('click',()=>{state.homeGroup='';render();$('home-base-back').focus({preventScroll:true});});
+ $('home-base-map').addEventListener('click',()=>{if(!state.homeGroup)state.homeGroup='all';render();setDiscoverOpen(false,true);});
+}
+
 function init(){
  initializeMap();
+ initHomeBase();
  $('map-cities').addEventListener('click',e=>{const b=e.target.closest('button[data-city]');if(b)chooseCity(b.dataset.city);});
  $('categories').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(b){state.category=b.dataset.category;closeDetails();render();setFilterOpen(false);}});
  $('category-toggle').addEventListener('click',()=>setFilterOpen($('filter-panel').hidden));

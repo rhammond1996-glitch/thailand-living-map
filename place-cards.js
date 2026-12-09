@@ -215,6 +215,80 @@
         "source": "https://www.onenimman.com/en/floor-plan/"
       }
     ]
+  },
+  "bkk-home-centralpark": {
+    "Design stores": [
+      {
+        "name": "Good Goods",
+        "note": "Thai crafts and locally designed souvenirs",
+        "where": "LG floor",
+        "source": "https://www.centralparkbangkok.com/en/news/RM4-What-to-Do-Near-Lumphini-Park"
+      },
+      {
+        "name": "Hug Craft",
+        "note": "Thai craft products",
+        "where": "LG floor",
+        "source": "https://www.centralparkbangkok.com/en/news/RM4-What-to-Do-Near-Lumphini-Park"
+      }
+    ],
+    "Fragrances": [
+      {
+        "name": "PAÑPURI",
+        "note": "Thai luxury fragrance and body care",
+        "where": "1st floor",
+        "source": "https://www.centralparkbangkok.com/en/news/RM4-What-to-Do-Near-Lumphini-Park"
+      },
+      {
+        "name": "JOURNAL",
+        "note": "Contemporary Thai fragrance",
+        "where": "2nd floor",
+        "source": "https://www.centralparkbangkok.com/en/news/RM4-What-to-Do-Near-Lumphini-Park"
+      },
+      {
+        "name": "DIVANA",
+        "note": "Thai wellness and fragrance products",
+        "where": "LG floor",
+        "source": "https://www.centralparkbangkok.com/en/news/RM4-What-to-Do-Near-Lumphini-Park"
+      },
+      {
+        "name": "Bath & Bloom",
+        "note": "Thai body care and home fragrance",
+        "where": "LG floor",
+        "source": "https://www.centralparkbangkok.com/en/news/RM4-What-to-Do-Near-Lumphini-Park"
+      }
+    ],
+    "Dining & cafés": [
+      {
+        "name": "Parkside Market",
+        "note": "Food hall with local Thai dining options",
+        "where": "LG floor",
+        "source": "https://www.centralgroup.com/en/newsroom/corporate-news/666/central-park-officially-opens-as-a-world-class-landmark-redefining-urban-living-in-harmony-with-nature-and-offering-a-visionary-glimpse-of-retail-reimagined-in-thailand-s-cityscape"
+      }
+    ]
+  },
+  "bkk-home-commons": {
+    "Food & desserts": [
+      {
+        "name": "FOWLMOUTH",
+        "note": "Casual dining",
+        "where": "The Market, level 2",
+        "source": "https://www.thecommonsbkk.com/saladaeng/vendors"
+      },
+      {
+        "name": "Guss Damn Good",
+        "note": "Ice cream and desserts",
+        "where": "theCOMMONS Saladaeng",
+        "source": "https://www.thecommonsbkk.com/saladaeng/vendors"
+      }
+    ],
+    "Fragrance workshop": [
+      {
+        "name": "Oo La Lab",
+        "note": "Guided custom fragrance blending",
+        "where": "Level 3",
+        "source": "https://th.oola-lab.com/pages/contact"
+      }
+    ]
   }
 };
  function renderHighlights(p,highlights){
@@ -265,6 +339,7 @@
    '<div class="visit-hero" aria-label="Destination or collection photography">'+renderHero(p,o)+'</div>'+
    '<div class="visit-hero-credit">'+renderCredits(cache.get(p.id)?.photos||[])+'</div>'+
    (description?'<p class="visit-summary">'+html(description)+'</p>':"")+
+   (window.HOME_BASE_META?.[p.id]?.source?'<div class="home-base-venue-source"><a href="'+html(window.HOME_BASE_META[p.id].source)+'" target="_blank" rel="noopener noreferrer">Venue information ↗</a>'+(!coords(p)?'<span>Address verified · use Maps for directions</span>':'')+'</div>':"")+
    (VERIFIED_HIGHLIGHTS[p.id]?renderHighlights(p,highlights):(storeGuide||renderHighlights(p,highlights)))+
    '<button type="button" class="visit-map-button" data-map-chooser aria-label="Choose a map app for '+heading+'">'+
    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/><circle cx="12" cy="11" r="2" fill="currentColor" stroke="none"/></svg>'+
