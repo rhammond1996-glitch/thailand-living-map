@@ -75,6 +75,180 @@
    (hasUnconfirmed?'<p class="visit-store-fineprint">Some shop floors or units are unconfirmed; check the venue directory for current locations.</p>':'')+
    '</section>';
  }
+
+ // Opt-in, source-checked sub-location directory. No automatic suggestions.
+ // Checked 2026-12-09; exact storefronts or official mall listings only.
+ const VERIFIED_HIGHLIGHTS={
+  "bkk-songwat": {
+    "Independent design stores": [
+      {
+        "name": "Garçon Dept.",
+        "note": "Thai designer fashion and accessories",
+        "where": "817 Song Wat Road",
+        "source": "https://garcon-dept.com/pages/store",
+        "mapQuery": "Garçon Dept. 817 Song Wat Road, Bangkok, Thailand"
+      },
+      {
+        "name": "Road of Cinnamon",
+        "note": "Traditional Thai craft and design objects",
+        "where": "1326 Song Wat Road",
+        "source": "https://www.timeout.com/bangkok/attractions/your-ultimate-guide-to-song-wat-road",
+        "mapQuery": "Road of Cinnamon 1326 Song Wat Road, Bangkok, Thailand"
+      },
+      {
+        "name": "SAAN Song Wat",
+        "note": "Locally made lifestyle goods and crafts",
+        "where": "837 Song Wat Road",
+        "source": "https://fahthaimag.com/saan-song-wat/",
+        "mapQuery": "SAAN Song Wat 837 Song Wat Road, Bangkok, Thailand"
+      },
+      {
+        "name": "Oyster & Things",
+        "note": "Ceramics, homeware and vintage objects",
+        "where": "1194 Song Wat Road",
+        "source": "https://www.timeout.com/bangkok/attractions/your-ultimate-guide-to-song-wat-road",
+        "mapQuery": "Oyster & Things 1194 Song Wat Road, Bangkok, Thailand"
+      }
+    ],
+    "Specialty fragrances": [
+      {
+        "name": "copenn.",
+        "note": "Independent Thai fragrance and scent objects",
+        "where": "Song Wat Road",
+        "source": "https://www.copenn.com/pages/stores",
+        "mapQuery": "copenn. Song Wat Road, Bangkok, Thailand"
+      },
+      {
+        "name": "Antidotes",
+        "note": "Thai scent and wellness rituals",
+        "where": "1362 Song Wat Road",
+        "source": "https://www.antidotes.co/contact",
+        "mapQuery": "Antidotes 1362 Song Wat Road, Bangkok, Thailand"
+      }
+    ],
+    "Eyewear & local crafts": [
+      {
+        "name": "TUDI",
+        "note": "Contemporary Thai eyewear",
+        "where": "981/1 Song Wat Road",
+        "source": "https://www.tudieyewear.com/pages/contact",
+        "mapQuery": "TUDI 981/1 Song Wat Road, Bangkok, Thailand"
+      },
+      {
+        "name": "Road of Cinnamon",
+        "note": "Thai artisan objects",
+        "where": "1326 Song Wat Road",
+        "source": "https://www.timeout.com/bangkok/attractions/your-ultimate-guide-to-song-wat-road",
+        "mapQuery": "Road of Cinnamon 1326 Song Wat Road, Bangkok, Thailand"
+      },
+      {
+        "name": "SAAN Song Wat",
+        "note": "Handcrafted local goods",
+        "where": "837 Song Wat Road",
+        "source": "https://fahthaimag.com/saan-song-wat/",
+        "mapQuery": "SAAN Song Wat 837 Song Wat Road, Bangkok, Thailand"
+      }
+    ]
+  },
+  "bkk-siamcenter": {
+    "Thai designer boutiques": [
+      {
+        "name": "Absolute Siam Store",
+        "note": "Emerging Thai fashion and lifestyle designers",
+        "where": "1st floor · Siam Center",
+        "source": "https://www.siamcenter.co.th/en/blog/saimcenter-mulibrandstore-hotlist-0726"
+      },
+      {
+        "name": "Frank.",
+        "note": "Curated fashion, art and design",
+        "where": "1st floor · Siam Center",
+        "source": "https://www.siamcenter.co.th/en/blog/saimcenter-mulibrandstore-hotlist-0726"
+      },
+      {
+        "name": "FABLAB",
+        "note": "Independent Thai fashion labels",
+        "where": "1st floor · Siam Center",
+        "source": "https://www.siamcenter.co.th/en/blog/saimcenter-mulibrandstore-hotlist-0726"
+      }
+    ],
+    "Fashion retail": [
+      {
+        "name": "Absolute Siam Store",
+        "note": "Thai designer fashion",
+        "where": "1st floor · Siam Center",
+        "source": "https://www.siamcenter.co.th/en/blog/saimcenter-mulibrandstore-hotlist-0726"
+      },
+      {
+        "name": "Frank.",
+        "note": "Fashion and design objects",
+        "where": "1st floor · Siam Center",
+        "source": "https://www.siamcenter.co.th/en/blog/saimcenter-mulibrandstore-hotlist-0726"
+      }
+    ]
+  },
+  "cm-onenimman": {
+    "PAÑPURI": [
+      {
+        "name": "PAÑPURI Sensorial Boutique",
+        "note": "Fragrance, body care and ceramic-inspired interiors",
+        "where": "Zone B · 1st floor",
+        "source": "https://panpuri.com/about/our-stores/discover-our-stores/panpuri-sensorial-boutique-one-nimman/"
+      }
+    ],
+    "Thai design shops": [
+      {
+        "name": "Loyfar Artisan",
+        "note": "Artisan design and decorative objects",
+        "where": "Unit D105",
+        "source": "https://www.onenimman.com/en/floor-plan/"
+      },
+      {
+        "name": "One Nimman Select",
+        "note": "Thai design and local craft products",
+        "where": "One Nimman",
+        "source": "https://www.onenimman.com/en/one-nimman-select/"
+      },
+      {
+        "name": "Hana Eyewear",
+        "note": "Eyewear boutique",
+        "where": "Units C108, C110",
+        "source": "https://www.onenimman.com/en/floor-plan/"
+      }
+    ]
+  }
+};
+ function renderHighlights(p,highlights){
+  if(!highlights.length)return "";
+  const verified=VERIFIED_HIGHLIGHTS[p.id]||{};
+  const chips=highlights.map((t,i)=>{
+   const rows=verified[t];
+   const marker='<span class="visit-highlight-marker" aria-hidden="true"></span><span>'+html(t)+'</span>';
+   return Array.isArray(rows)&&rows.length
+    ?'<li class="visit-highlight-interactive"><button type="button" class="visit-highlight-toggle" data-highlight-index="'+i+'" aria-expanded="false" aria-controls="visit-highlight-panel-'+i+'">'+marker+'<span class="visit-highlight-chevron" aria-hidden="true">⌄</span></button></li>'
+    :'<li>'+marker+'</li>';
+  }).join("");
+  const panels=highlights.map((t,i)=>{
+   const rows=verified[t];if(!Array.isArray(rows)||!rows.length)return "";
+   return '<div class="visit-highlight-panel" id="visit-highlight-panel-'+i+'" hidden role="region" aria-label="'+html(t)+' recommendations">'+
+    rows.map(item=>'<div class="visit-subplace-row"><span class="visit-subplace-pin" aria-hidden="true">◆</span><div class="visit-subplace-copy"><strong>'+html(item.name)+'</strong><span>'+html(item.note)+'</span><small>'+html(item.where)+'</small><div class="visit-subplace-links">'+
+     (item.mapQuery?'<a href="https://www.google.com/maps/search/?api=1&amp;query='+html(encodeURIComponent(item.mapQuery))+'" target="_blank" rel="noopener noreferrer">Map ↗</a>':'')+
+     '<a href="'+html(item.source)+'" target="_blank" rel="noopener noreferrer">Source ↗</a></div></div></div>').join("")+
+    '</div>';
+  }).join("");
+  return '<section class="visit-highlights" aria-label="Location highlights"><h3>HIGHLIGHTS</h3><ul>'+chips+'</ul>'+panels+'</section>';
+ }
+ function toggleVerifiedHighlight(button){
+  const section=button.closest(".visit-highlights");if(!section)return;
+  const opening=button.getAttribute("aria-expanded")!=="true";
+  section.querySelectorAll(".visit-highlight-toggle").forEach(b=>{
+   const active=b===button&&opening;
+   b.setAttribute("aria-expanded",String(active));
+   b.closest("li")?.classList.toggle("is-expanded",active);
+   const panel=section.querySelector("#"+b.getAttribute("aria-controls"));
+   if(panel)panel.hidden=!active;
+  });
+ }
+
  function makeCard(p){
   const o=cards[p.id]||{};
   const primary=split(p)[0]||"All",c=STYLES?.[primary]||{color:"#6748D8",label:primary};
@@ -91,11 +265,7 @@
    '<div class="visit-hero" aria-label="Destination or collection photography">'+renderHero(p,o)+'</div>'+
    '<div class="visit-hero-credit">'+renderCredits(cache.get(p.id)?.photos||[])+'</div>'+
    (description?'<p class="visit-summary">'+html(description)+'</p>':"")+
-   (storeGuide||(
-    highlights.length?'<section class="visit-highlights" aria-label="Location highlights">'+
-     '<h3>HIGHLIGHTS</h3><ul>'+
-     highlights.map(t=>'<li><span class="visit-highlight-marker" aria-hidden="true"></span><span>'+html(t)+'</span></li>').join("")+
-     '</ul></section>':""))+
+   (VERIFIED_HIGHLIGHTS[p.id]?renderHighlights(p,highlights):(storeGuide||renderHighlights(p,highlights)))+
    '<button type="button" class="visit-map-button" data-map-chooser aria-label="Choose a map app for '+heading+'">'+
    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/><circle cx="12" cy="11" r="2" fill="currentColor" stroke="none"/></svg>'+
    '<span>OPEN IN MAPS</span><span aria-hidden="true">⌄</span></button>'+
@@ -405,6 +575,8 @@
   if(entry.photos.length!==before)syncPhotos(id);
  },true);
  document.addEventListener("click",function(e){
+  const highlight=e.target.closest("#place-detail .visit-highlight-toggle");
+  if(highlight){toggleVerifiedHighlight(highlight);return;}
   const opener=e.target.closest('#place-detail [data-map-chooser]');
   if(opener){
    e.preventDefault();
