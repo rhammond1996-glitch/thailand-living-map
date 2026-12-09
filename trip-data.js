@@ -1,6 +1,21 @@
 /* Chiang Mai's curated draft itinerary, with destination pins merged into the main explore map. */
 window.TRIP_PLACES=[
   {
+    "id": "bkk-pulse-silom",
+    "name": "PULSE Clinic – Silom",
+    "city": "Bangkok",
+    "categories": "Wellness & beauty",
+    "location_type": "Medical clinic",
+    "address": "60/3 Silom Road, Suriyawong, Bang Rak, Bangkok 10500, Thailand",
+    "highlights": "Private medical clinic offering sexual health, preventive screening, men's health, travel medicine and selected aesthetic treatments. Contact the clinic to confirm service availability and appointments.",
+    "price_note": "Varies by service; request a quote.",
+    "priority": "Medium",
+    "status": "Saved",
+    "lat": 13.728850223769,
+    "lng": 100.53462518377,
+    "verification": "Address and coordinates cross-checked with clinic directory and The HIV Map. https://www.pulse-clinic.com/ | info.bkk@pulse-clinic.com | +66 65 237 1936"
+  },
+  {
     "id": "cm-inthanon",
     "name": "Doi Inthanon Summit & Ang Ka Trail",
     "city": "Chiang Mai",
