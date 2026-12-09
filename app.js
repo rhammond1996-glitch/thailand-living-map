@@ -571,7 +571,8 @@ function renderPins(list,preserveView=false){
  // means filtered results preserve the precise city/selection the user chose.
  if(!preserveView){
   if(state.homeBase&&homeTerritoryShape){
-   const bounds=homeTerritoryShape.getBounds();
+   const territoryBounds=homeTerritoryShape.getBounds();
+   const bounds=L.latLngBounds(territoryBounds.getSouthWest(),territoryBounds.getNorthEast());
    positions.forEach(point=>bounds.extend(point));
    map.fitBounds(bounds,{paddingTopLeft:[35,70],paddingBottomRight:mobile()?[35,45]:[45,45],maxZoom:16,animate:false});
   }else if(positions.length===1)map.setView(positions[0],14);
@@ -687,6 +688,7 @@ function initializeHomeTerritory(){
  homeStayMarker.on('click',openHomeStay);
  homeTerritoryLayer=L.layerGroup([homeTerritoryShape,homeStayMarker]);
  map.on('zoomend moveend',syncHomeTerritory);
+ document.addEventListener('thailand:themechange',syncHomeTerritory);
  syncHomeTerritory();
 }
 function syncHomeTerritory(){
