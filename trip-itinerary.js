@@ -6,7 +6,8 @@
  const days=[...(window.TRIP_BANGKOK_DAYS||[]),...(window.TRIP_DAYS||[])];
  const DRAFT_KEY='thailand-living-map:itinerary-draft:v1';
  const params=new URLSearchParams(location.search);
- let mode=params.get('view')==='itinerary'?'itinerary':'explore';
+ let mode=['itinerary','calendar'].includes(params.get('view'))?params.get('view'):'explore';
+ let calendarDate=Math.max(6,Math.min(16,Number(params.get('date'))||7));
  const linkedDay=days.find(d=>d.id===params.get('day'));
  let tripCity=linkedDay?.city||(params.get('tripCity')==='Chiang Mai'?'Chiang Mai':'Bangkok');
  let day=params.get('day')==='all'?'all':linkedDay?.id||days.find(d=>d.city===tripCity)?.id||'all';
@@ -36,7 +37,7 @@
   try{localStorage.setItem(DRAFT_KEY,JSON.stringify(drafts));}catch(e){console.warn('Itinerary changes not saved',e);}
  };
  function setUrl(){
-  try{const url=new URL(location.href);if(mode==='itinerary'){url.searchParams.set('view','itinerary');url.searchParams.set('day',day);url.searchParams.set('tripCity',tripCity);}else{url.searchParams.delete('view');url.searchParams.delete('day');url.searchParams.delete('tripCity');}history.replaceState(null,'',url);}catch(e){}
+  try{const url=new URL(location.href);if(mode==='calendar'){url.searchParams.set('view','calendar');url.searchParams.set('date',calendarDate);url.searchParams.delete('day');url.searchParams.delete('tripCity');}else if(mode==='itinerary'){url.searchParams.delete('date');url.searchParams.set('view','itinerary');url.searchParams.set('day',day);url.searchParams.set('tripCity',tripCity);}else{url.searchParams.delete('date');url.searchParams.delete('view');url.searchParams.delete('day');url.searchParams.delete('tripCity');}history.replaceState(null,'',url);}catch(e){}
  }
  function findNearby(){
   if(!showNear||!state.places.length)return [];
@@ -123,6 +124,7 @@
      '<p class="trip-hint">Nearby distance is straight-line, not driving distance.</p></div></details>';
  }
  function renderTripMode(preserveView=false){
+  if(mode==='calendar')return renderCalendar(preserveView);
   if(mode!=='itinerary')return false;
   if(!map)return true;
   const active=activeDays();
@@ -162,20 +164,24 @@
  }
  window.renderTripMode=renderTripMode;
  function setMode(next){
-  if(!['explore','itinerary'].includes(next)||next===mode)return;
-  if(next==='itinerary'){
-   explorer={city:state.city,category:state.category,query:state.query,favoritesOnly:state.favoritesOnly};
-   mode='itinerary';
+  if(!['explore','itinerary','calendar'].includes(next)||next===mode)return;
+  if(next!=='explore'){
+   if(mode==='explore')explorer={city:state.city,category:state.category,query:state.query,favoritesOnly:state.favoritesOnly};
+   mode=next;
   }else{
    mode='explore';
    state.city=explorer.city;state.category=explorer.category;state.query=explorer.query;state.favoritesOnly=explorer.favoritesOnly;
    $('place-search').value=explorer.query;
    document.querySelectorAll('button[data-city]').forEach(b=>{const active=b.dataset.city===state.city;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
   }
-  document.body.classList.toggle('itinerary-mode',mode==='itinerary');
+  document.body.classList.toggle('itinerary-mode',mode!=='explore');
+  document.body.classList.toggle('calendar-mode',mode==='calendar');
+  $('calendar-strip').hidden=mode!=='calendar';
+  setDiscoverOpen(false);
   if(typeof updateDiscoverLabel==='function')updateDiscoverLabel();
   $('trip-day-picker').hidden=mode!=='itinerary';
   $('trip-controls').hidden=mode!=='itinerary';
+  if(mode==='calendar'){ $('discover-title').textContent='AGENDA'; $('discover-toggle').querySelector('.discover-button-label').textContent='AGENDA'; $('discover-toggle').setAttribute('aria-label','Open calendar agenda'); }
   document.querySelectorAll('#mode-picker button[data-mode]').forEach(b=>{const selected=b.dataset.mode===mode;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));});
   const title=document.querySelector('#drawer-grab .grab-copy strong');if(title)title.textContent=mode==='itinerary'?'YOUR ROUTE':'DISCOVER ↗';
   closeDetails();setUrl();render();
@@ -200,8 +206,91 @@
   const skip=e.target.closest('[data-trip-skip]');if(skip){e.preventDefault();e.stopPropagation();skipFromDay(skip.dataset.tripSkip,skip.dataset.tripSkipDay);return;}
   const focusButton=e.target.closest('[data-trip-focus]');if(focusButton){focus(focusButton.dataset.tripFocus);return;}
  }
+
+ // Date-aware map mode. No change to the existing itinerary or shared place feed.
+ const calendarEvents=[
+  {id:'bab',city:'Bangkok',from:6,to:12,title:'Angels & Mara — Bangkok Art Biennale',venue:'BACC and other venues',when:'Oct 29 – Feb 28 · venue hours vary',kind:'exhibition',place:'bkk-bab-bacc',source:'https://www.bkkartbiennale.com/press/bangkok-art-biennale-angels-and-mara',note:'Multi-venue exhibition. BACC is the representative map pin; check the official venue schedule.'},
+  {id:'bright',city:'Bangkok',from:6,to:10,title:'Bright at Midnight',venue:'Bangkok Kunsthalle',when:'Ends Jan 10 · check gallery hours',kind:'exhibition',match:'Bangkok Kunsthalle',source:'https://www.bangkokartcity.org/discover-detail/bright-at-midnight',note:'Bas Jan Ader exhibition. Closing January 10.'},
+  {id:'ballet',city:'Bangkok',from:9,to:10,title:'Ballet Soundtrack Show',venue:'Muangthai Rachadalai Theatre',when:'18:30–20:30 · ticketed',kind:'timed',match:'Muangthai Rachadalai Theatre',source:'https://balletsoundtrackshow.com/bangkok',note:'Organizer’s Bangkok booking page lists Jan 9 and 10; reconfirm before purchasing.'},
+  {id:'forming',city:'Bangkok',from:13,to:13,title:'Forming Forces — opening reception',venue:'West Eden, Sukhumvit 31',when:'18:00–21:00 · Bangkok',kind:'timed',match:'West Eden',source:'https://www.westedenbkk.com/exhibitions/forming-forces/',note:'Outside the current Chiang Mai route; only relevant if plans change.'},
+  {id:'bosang',city:'Chiang Mai',from:15,to:16,title:'Bo Sang Umbrella Festival',venue:'Bo Sang Village',when:'Jan 15–17 expected · time TBA',kind:'tentative',place:'cm-bosangfestival',source:'https://thailandwhatson.com/events/bo-sang-umbrella-festival-2027/',note:'Expected dates, not yet officially confirmed. Check departure timing on Jan 16.'}
+ ];
+ const calendarDay=()=>days.find(d=>new RegExp('Jan '+calendarDate+'(?:\\D|$)').test(d.date));
+ const calendarCity=()=>calendarDay()?.city||(calendarDate>=13?'Chiang Mai':'Bangkok');
+ const calendarList=()=>calendarEvents.filter(e=>calendarDate>=e.from&&calendarDate<=e.to);
+ const calendarPlace=e=>lookup(e.place)||state.places.find(p=>e.match&&p.city===e.city&&String(p.name).toLowerCase().includes(e.match.toLowerCase()));
+ function eventPin(e,p){
+  if(!valid(p))return;
+  const col=e.kind==='timed'?'#e34e97':e.kind==='tentative'?'#d89945':'#7655ed';
+  const icon=L.divIcon({className:'calendar-event-marker',html:'<span style="background:'+col+'">◷</span>',iconSize:[29,29],iconAnchor:[14,14]});
+  L.marker(point(p),{icon,zIndexOffset:1050,title:e.title}).addTo(markers).on('click',()=>{closeDetails();setDiscoverOpen(true);requestAnimationFrame(()=>$('cal-event-'+e.id)?.scrollIntoView({block:'nearest'}));});
+ }
+ function renderCalendar(preserveView=false){
+  if(!map||!markers)return true;
+  const d=calendarDay(),city=calendarCity(),events=calendarList();
+  const planned=d?dayIds(d).map(lookup).filter(Boolean):[];
+  const mapped=planned.filter(valid),points=mapped.map(point);
+  markers.clearLayers();markerById.clear();auxMarkers.clear();
+  if(mapped.length>1)L.polyline(points,{color:d.color,opacity:.55,weight:3,dashArray:'7,8',interactive:false}).addTo(markers);
+  mapped.forEach((p,i)=>putMarker(p,'primary',d,i,i+1));
+  events.filter(e=>e.city===city).forEach(e=>{const p=calendarPlace(e);if(valid(p)&&!mapped.some(x=>String(x.id)===String(p.id))){eventPin(e,p);points.push(point(p));}});
+  const title=new Date(Date.UTC(2027,0,calendarDate)).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric',timeZone:'UTC'});
+  $('calendar-strip').querySelectorAll('[data-cal-date]').forEach(b=>{const on=Number(b.dataset.calDate)===calendarDate;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
+  $('calendar-summary').textContent=city+' · '+planned.length+' stops · '+events.filter(e=>e.city===city).length+' events';
+  $('discover-title').textContent='AGENDA';$('discover-toggle').querySelector('.discover-button-label').textContent='AGENDA';
+  $('drawer-summary').textContent=title+' · '+city;
+  $('places-list').innerHTML='<div class="cal-heading"><h2>'+escapeText(title)+'</h2><p>'+escapeText(city)+' · Thailand local time (ICT)</p></div>'+
+   (d?.warning?'<p class="cal-note">'+escapeText(d.warning)+'</p>':'')+
+   '<div class="cal-section">EVENTS & EXHIBITIONS</div>'+
+   (events.length?events.map(e=>{const p=calendarPlace(e),away=e.city!==city;return '<article class="cal-card" id="cal-event-'+e.id+'"><span class="cal-tag '+e.kind+'">'+(away?'OTHER CITY · ':'')+(e.kind==='timed'?'FIXED TIME':e.kind==='tentative'?'TENTATIVE':'LIMITED RUN')+'</span><strong>'+escapeText(e.title)+'</strong><small>'+escapeText(e.when)+' · '+escapeText(e.venue)+'</small><details><summary>Details & links</summary><p>'+escapeText(e.note)+'</p><div class="cal-links"><a href="'+e.source+'" target="_blank" rel="noopener noreferrer">Event source ↗</a>'+(valid(p)&&!away?'<button type="button" data-trip-focus="'+escapeText(p.id)+'">View venue ↗</button>':'<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(e.venue+' '+e.city+' Thailand')+'">Venue map ↗</a>')+'</div></details></article>';}).join(''):'<p class="cal-note">No date-specific events added yet.</p>')+
+   '<div class="cal-section">OUR ROUTE · FLEXIBLE DRAFT</div>'+
+   (planned.length?planned.map((p,i)=>'<button type="button" class="cal-stop" data-trip-focus="'+escapeText(p.id)+'"><span style="background:'+d.color+'">'+(i+1)+'</span><strong>'+escapeText(p.name)+'</strong><small>↗</small></button>').join(''):'<p class="cal-note">No itinerary assigned to this date. City is a planning assumption.</p>')+
+   '<p class="cal-note">Events are suggestions, not reservations or commitments. Map lines indicate sequence, not directions.</p>';
+  if(!preserveView){if(points.length>1)map.fitBounds(points,{paddingTopLeft:[36,95],paddingBottomRight:[36,45],maxZoom:14,animate:false});else if(points.length)map.setView(points[0],13,{animate:false});else map.setView(city==='Bangkok'?[13.746,100.534]:[18.788,98.986],12,{animate:false});}
+  return true;
+ }
+ function initCalendar(){
+  const style=document.createElement('style');
+  style.textContent=`
+   #calendar-strip[hidden]{display:none!important}
+   #calendar-strip{pointer-events:auto;min-width:0;width:min(530px,calc(100vw - 76px));padding:5px 7px;background:var(--ui-glass);border:1px solid var(--ui-border);border-radius:14px;box-shadow:0 4px 14px var(--ui-shadow);backdrop-filter:blur(16px);color:var(--ui-text)}
+   .calendar-days{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none}
+   .calendar-days::-webkit-scrollbar{display:none}
+   .calendar-days button{flex:1 0 34px;border:0;background:var(--ui-chip);border-radius:9px;color:var(--ui-text);padding:3px 4px;min-height:38px;font:800 13px/1.1 "DM Sans",sans-serif}
+   .calendar-days button small{display:block;font-size:9px;font-weight:600;margin-bottom:2px}
+   .calendar-days button.active{background:linear-gradient(105deg,#596dFA,#b45ae8);color:#fff}
+   #calendar-summary{font:600 10px/1.2 "DM Sans",sans-serif;color:var(--ui-muted);margin:4px 2px 0}
+   .calendar-event-marker{background:transparent;border:0}
+   .calendar-event-marker span{display:grid;place-items:center;width:29px;height:29px;border:2px solid #fff;border-radius:50%;color:white;font:bold 22px/1 sans-serif;box-shadow:0 2px 7px #0004}
+   .calendar-mode #trip-legend,.calendar-mode #home-base-entry,.calendar-mode #home-base-hub,.calendar-mode .browse-tools,.calendar-mode #favorites-only,.calendar-mode #map-area-selector{display:none!important}
+   .cal-heading h2{font:700 23px/1.2 "Space Grotesk",sans-serif;margin:2px 0;color:var(--ui-text)}
+   .cal-heading p,.cal-note{font:500 12px/1.5 "DM Sans",sans-serif;color:var(--ui-muted);margin:5px 0 12px}
+   .cal-section{font:800 10px/1.3 "DM Sans",sans-serif;letter-spacing:.07em;color:var(--ui-muted);margin:15px 0 7px}
+   .cal-card{display:flex;flex-direction:column;gap:5px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:13px;padding:12px;margin:0 0 7px;color:var(--ui-text)}
+   .cal-card strong{font:800 14px/1.3 "DM Sans",sans-serif}
+   .cal-card small{font:500 11px/1.4 "DM Sans",sans-serif;color:var(--ui-muted)}
+   .cal-tag{align-self:flex-start;color:var(--ui-primary);font:800 9px/1.2 "DM Sans",sans-serif}
+   .cal-tag.timed{color:var(--ui-accent)}.cal-tag.tentative{color:var(--ui-muted)}
+   .cal-card details{font:500 12px/1.4 "DM Sans",sans-serif;color:var(--ui-muted)}
+   .cal-card summary{cursor:pointer;color:var(--ui-primary);padding:4px 0}
+   .cal-links{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+   .cal-links a,.cal-links button{font:700 11px/1.4 "DM Sans",sans-serif;color:var(--ui-primary);background:none;border:0;text-decoration:underline;padding:4px 0}
+   .cal-stop{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:11px;color:var(--ui-text);padding:9px;margin-bottom:5px}
+   .cal-stop span{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:8px;color:white;font:800 11px/1 "DM Sans",sans-serif}
+   .cal-stop strong{flex:1;font:700 12px/1.4 "DM Sans",sans-serif}
+   @media(max-width:850px){html[data-ui-theme] .masthead .mode-picker{max-width:245px!important}html[data-ui-theme] .masthead .mode-picker button{font-size:9px!important;padding:6px 3px!important}html[data-ui-theme] #theme-toggle button{min-width:29px!important;padding:5px!important}html[data-ui-theme] #theme-toggle button span{display:none!important}}
+  `;
+  document.head.appendChild(style);
+  const button=document.createElement('button');button.type='button';button.dataset.mode='calendar';button.setAttribute('aria-pressed','false');button.textContent='Calendar';$('mode-picker').appendChild(button);
+  const strip=document.createElement('div');strip.id='calendar-strip';strip.hidden=true;
+  strip.innerHTML='<div class="calendar-days" role="group" aria-label="January 2027 trip dates">'+Array.from({length:11},(_,i)=>{const n=i+6;return '<button type="button" data-cal-date="'+n+'" aria-label="January '+n+'" aria-pressed="false"><small>'+new Date(Date.UTC(2027,0,n)).toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})+'</small>'+n+'</button>';}).join('')+'</div><div id="calendar-summary" aria-live="polite"></div>';
+  $('trip-day-picker').after(strip);
+  strip.addEventListener('click',e=>{const b=e.target.closest('[data-cal-date]');if(b){calendarDate=Number(b.dataset.calDate);closeDetails();setDiscoverOpen(false);setUrl();render();}});
+ }
+
  function initTrip(){
   const nav=$('trip-day-picker');
+  initCalendar();
   renderDayPicker();
   $('mode-picker').addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(b)setMode(b.dataset.mode);});
   nav.addEventListener('click',e=>{
@@ -232,9 +321,9 @@
   const legend=document.createElement('div');legend.className='trip-map-legend';legend.id='trip-legend';
   legend.innerHTML='<span class="solid">NUMBERED / PLAN</span> · <span class="muted">OUTLINE / OPTIONAL</span>';
   $('map').parentElement.appendChild(legend);
-  if(mode==='itinerary'){mode='explore';setMode('itinerary');}else{legend.hidden=true;}
+  if(mode!=='explore'){const initial=mode;mode='explore';setMode(initial);}else{legend.hidden=true;}
   // Keep legend visibility in step with mode changes via a lightweight observer.
-  const obs=new MutationObserver(()=>{legend.hidden=!document.body.classList.contains('itinerary-mode');});
+  const obs=new MutationObserver(()=>{legend.hidden=!document.body.classList.contains('itinerary-mode')||document.body.classList.contains('calendar-mode');});
   obs.observe(document.body,{attributes:true,attributeFilter:['class']});
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initTrip);else initTrip();
