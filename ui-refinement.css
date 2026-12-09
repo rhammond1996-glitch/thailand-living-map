@@ -372,3 +372,20 @@ html[data-design="print"][data-ui-theme] #place-detail .visit-highlight-interact
 #home-base-hub button:focus-visible,#home-base-entry:focus-visible{outline:2px solid var(--ui-focus,#476ada);outline-offset:2px}
 .home-base-venue-source{display:flex;flex-wrap:wrap;gap:6px 12px;margin:-4px 0 12px;font:600 11px/1.4 "DM Sans",sans-serif;color:var(--ui-muted,#586783)}
 .home-base-venue-source a{color:var(--ui-primary,#6753d7);text-decoration:underline}
+
+/* Approximate accommodation anchor and neighborhood overlay. */
+.home-stay-marker{background:none!important;border:0!important}
+.home-stay-pin{display:block;width:44px;height:52px;filter:drop-shadow(0 3px 4px rgba(46,24,91,.3))}
+.home-stay-pin svg{display:block}
+.leaflet-tooltip.home-stay-tooltip{background:var(--ui-panel,#fff);color:var(--ui-text,#182440);border:1px solid var(--ui-border,#d4ddec);border-radius:999px;box-shadow:0 2px 6px var(--ui-shadow,rgba(37,50,88,.16));font:750 10px/1.3 "DM Sans",sans-serif;padding:4px 8px;white-space:nowrap}
+.leaflet-tooltip.home-stay-tooltip:before{display:none}
+.home-base-stay{display:flex;align-items:center;gap:9px;width:100%;padding:10px 12px;margin:0 0 10px;border:1px solid var(--ui-border,#d4ddec);border-radius:12px;background:var(--ui-chip,#f4f6fd);color:var(--ui-text,#182440);text-align:left;cursor:pointer;font:inherit}
+.home-base-stay strong,.home-base-stay small{display:block}
+.home-base-stay strong{font-size:13px;font-weight:750}
+.home-base-stay small{font-size:10px;color:var(--ui-muted,#586783);margin-top:3px}
+.home-base-stay>span:last-child{margin-left:auto;color:var(--ui-primary,#6753d7);font-size:20px}
+.home-base-stay-icon,.home-stay-card-banner>span{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border-radius:10px;background:var(--ui-highlight,#ede5ff);color:var(--ui-primary,#6753d7);font-size:23px}
+.home-stay-card-banner{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--ui-border,#d4ddec);border-radius:12px;background:var(--ui-chip,#f4f6fd);color:var(--ui-text,#182440)}
+.home-stay-card-banner strong,.home-stay-card-banner small{display:block}
+.home-stay-card-banner strong{font:750 13px/1.3 "DM Sans",sans-serif}
+.home-stay-card-banner small{font:500 11px/1.3 "DM Sans",sans-serif;color:var(--ui-muted,#586783);margin-top:3px}

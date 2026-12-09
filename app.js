@@ -239,6 +239,7 @@ function toggleFavorite(id){
 
 const state={places:[],city:'All',category:'All',query:'',favoritesOnly:false,selected:null,source:'',signature:'',homeBase:false,homeGroup:'',homePrevious:null};
 let map,markers,markerById=new Map(),exploreEntries=[],geoLayer=null,loading=false,feedFailed=false;
+let homeTerritoryLayer=null,homeTerritoryShape=null,homeStayMarker=null;
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 const cats=p=>String(p.categories||'').split('|').map(s=>s.trim()).filter(Boolean);
@@ -331,6 +332,7 @@ function placeCard(p,index=0){
 }
 function render(preserveView=false){
  syncHomeBaseUI();
+ syncHomeTerritory();
  if(window.renderTripMode&&window.renderTripMode(preserveView))return;
  chips();const list=filtered();
  syncMapAreaSelector();
@@ -411,6 +413,7 @@ function initializeMap(){
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
  }
  markers=L.layerGroup().addTo(map);
+ initializeHomeTerritory();
  // Recompose only Explore pins when zoom changes; itinerary route pins and
  // polylines remain fully independent and are never clustered.
  map.on('zoomend',()=>{if(!document.body.classList.contains('itinerary-mode'))renderExploreClusters();});
@@ -567,12 +570,17 @@ function renderPins(list,preserveView=false){
  // Re-render clusters whenever the map changes scale. No view animation
  // means filtered results preserve the precise city/selection the user chose.
  if(!preserveView){
-  if(positions.length===1)map.setView(positions[0],14);
+  if(state.homeBase&&homeTerritoryShape){
+   const bounds=homeTerritoryShape.getBounds();
+   positions.forEach(point=>bounds.extend(point));
+   map.fitBounds(bounds,{paddingTopLeft:[35,70],paddingBottomRight:mobile()?[35,45]:[45,45],maxZoom:16,animate:false});
+  }else if(positions.length===1)map.setView(positions[0],14);
   else if(positions.length>1)map.fitBounds(positions,{paddingTopLeft:[35,70],paddingBottomRight:mobile()?[35,45]:[45,45],maxZoom:state.homeBase?16:state.city==='All'?8:14,animate:false});
   else map.setView(state.city==='Bangkok'?[13.75,100.53]:state.city==='Chiang Mai'?[18.79,98.99]:[16.3,99.5],state.city==='All'?6:12);
   setTimeout(()=>map.invalidateSize({pan:false}),100);
  }
  renderExploreClusters();
+ syncHomeTerritory();
 }
 /* Discover is a floating, keyboard-accessible dialog, never a persistent sheet. */
 function discoverIsOpen(){return !$('places-panel').hidden;}
@@ -662,6 +670,49 @@ function chooseCity(city){
  render();
 }
 
+
+/* Home Base territory is an independent, non-interactive overlay. The stay pin
+   remains selectable and never joins destination clusters or itinerary routes. */
+function initializeHomeTerritory(){
+ const t=window.HOME_BASE_TERRITORY;
+ if(!map||!t)return;
+ const pts=Array.from({length:72},(_,i)=>{
+  const angle=i*Math.PI*2/72,x=Math.cos(angle),y=Math.sin(angle),r=t.rotation||0;
+  return [t.center.lat+t.radiusLat*(y*Math.cos(r)+x*Math.sin(r)),t.center.lng+t.radiusLng*(x*Math.cos(r)-y*Math.sin(r))];
+ });
+ homeTerritoryShape=L.polygon(pts,{color:'#9872de',weight:1.8,opacity:.65,dashArray:'6 7',lineCap:'round',fillColor:'#a78bfa',fillOpacity:.10,interactive:false,className:'home-territory-outline'});
+ const pin='<span class="home-stay-pin"><svg viewBox="0 0 44 52" width="44" height="52" aria-hidden="true"><path d="M22 2.8C11.4 2.8 3.9 10.4 3.9 21c0 11.9 12.8 23.5 18.1 28.2C27.3 44.5 40.1 32.9 40.1 21 40.1 10.4 32.6 2.8 22 2.8Z" fill="#7843ce" stroke="#fff" stroke-width="2.6"/><path d="M11 21 22 11l11 10M14 19v13h16V19M20 32v-8h5v8" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+ homeStayMarker=L.marker([t.stay.lat,t.stay.lng],{icon:L.divIcon({html:pin,className:'home-stay-marker',iconSize:[44,52],iconAnchor:[22,49]}),title:'Bangkok stay area (approximate)',alt:'Bangkok stay area (approximate)',keyboard:true,zIndexOffset:900});
+ homeStayMarker.bindTooltip('Stay area · approx.',{permanent:true,direction:'bottom',offset:[0,3],className:'home-stay-tooltip',interactive:false,opacity:1});
+ homeStayMarker.on('click',openHomeStay);
+ homeTerritoryLayer=L.layerGroup([homeTerritoryShape,homeStayMarker]);
+ map.on('zoomend moveend',syncHomeTerritory);
+ syncHomeTerritory();
+}
+function syncHomeTerritory(){
+ if(!map||!homeTerritoryLayer||!homeTerritoryShape)return;
+ const show=!document.body.classList.contains('itinerary-mode')&&state.city!=='Chiang Mai'&&map.getZoom()>=13&&map.getBounds().intersects(homeTerritoryShape.getBounds());
+ if(show&&!map.hasLayer(homeTerritoryLayer))homeTerritoryLayer.addTo(map);
+ else if(!show&&map.hasLayer(homeTerritoryLayer))map.removeLayer(homeTerritoryLayer);
+ if(show){
+  homeTerritoryShape.bringToBack();
+  const dark=document.documentElement.dataset.uiTheme==='night';
+  homeTerritoryShape.setStyle({color:dark?'#b29af6':'#9872de',fillColor:dark?'#a78bfa':'#a78bfa',fillOpacity:dark?.12:.10,opacity:dark?.74:.65});
+ }
+}
+function openHomeStay(){
+ const t=window.HOME_BASE_TERRITORY;
+ if(!t)return;
+ setDiscoverOpen(false);
+ state.selected='home-stay-area';
+ const panel=$('place-detail');
+ panel.dataset.placeId='home-stay-area';
+ panel.innerHTML='<div class="visit-shell visit-compact home-stay-card"><div class="visit-heading"><div class="visit-identity"><span class="visit-kicker">BANGKOK / HOME BASE</span><h2>Bangkok stay area</h2></div><div class="visit-actions"><button class="close-detail" type="button" aria-label="Close stay information">×</button></div></div><div class="home-stay-card-banner"><span aria-hidden="true">⌂</span><div><strong>Silom Soi 3 / Chong Nonsi</strong><small>Approximate neighborhood pin</small></div></div><p class="visit-summary">Reference point for exploring our Silom and Sala Daeng Home Base. The pin is based on the listing’s approximate map area, not a confirmed property entrance. The dashed zone is a loose neighborhood guide, not an exact walking radius.</p><button type="button" class="visit-map-button" id="home-stay-browse">EXPLORE HOME BASE <span aria-hidden="true">›</span></button></div>';
+ panel.hidden=false;panel.scrollTop=0;
+ $('home-stay-browse').addEventListener('click',()=>{closeDetails();setDiscoverOpen(true);enterHomeBase();});
+ if(map)map.flyTo([t.stay.lat,t.stay.lng],Math.max(15,map.getZoom()),{duration:.45});
+}
+
 function syncHomeBaseUI(){
  const panel=$('places-panel'),entry=$('home-base-entry'),hub=$('home-base-hub');
  if(!panel||!entry||!hub)return;
@@ -700,6 +751,7 @@ function leaveHomeBase(redraw=true){
 }
 function initHomeBase(){
  $('home-base-entry').addEventListener('click',enterHomeBase);
+ $('home-base-stay').addEventListener('click',openHomeStay);
  $('home-base-back').addEventListener('click',()=>leaveHomeBase());
  $('home-base-tiles').addEventListener('click',e=>{
   const b=e.target.closest('[data-home-group]');if(!b||!homeGroups().some(g=>g.key===b.dataset.homeGroup))return;

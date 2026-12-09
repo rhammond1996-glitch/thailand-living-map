@@ -277,3 +277,20 @@ window.TRIP_PLACES=[...(window.TRIP_PLACES||[]),...[
     "verification": "Checked 2026-12-09. https://www.travelfish.org/eatandmeet_profile/thailand/bangkok_and_surrounds/bangkok/bangkok/3133 | Address verified; exact pin not independently confirmed."
   }
 ]];
+
+/* Approximate neighborhood reference from the lodging map, not a property address. */
+window.HOME_BASE_TERRITORY={
+  "stay": {
+    "lat": 13.726,
+    "lng": 100.53,
+    "name": "Bangkok stay area",
+    "approximate": true
+  },
+  "center": {
+    "lat": 13.7265,
+    "lng": 100.5335
+  },
+  "radiusLat": 0.0065,
+  "radiusLng": 0.009,
+  "rotation": 0.12
+};
