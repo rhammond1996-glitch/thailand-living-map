@@ -18,7 +18,7 @@
  try{const saved=JSON.parse(localStorage.getItem(DRAFT_KEY)||'{}');if(saved&&typeof saved==='object')drafts=saved;}catch{}
  let explorer={city:'All',category:'All',query:'',favoritesOnly:false};
  const lookup=id=>state.places.find(p=>String(p.id)===String(id));
- const byDay=id=>days.find(d=>d.id===id);
+ const byDay=id=>days.find(d=>d.id===id)||(id==='extra-'+calendarDate?calendarDay():null);
  const escapeText=s=>esc(String(s||''));
  const valid=p=>p&&coords(p);
  const point=p=>[Number(p.lat),Number(p.lng)];
@@ -68,7 +68,7 @@
   }).filter(x=>x.distance<=radiusKm).sort((a,b)=>a.distance-b.distance||a.p.name.localeCompare(b.p.name)).slice(0,day==='all'?32:24);
  }
  function addToDay(id){
-  const d=byDay(day==='all'?cityDays()[0]?.id:day),p=lookup(id);
+  const d=calendarDay(),p=lookup(id);
   if(!d||!p)return;
   const ids=dayIds(d);
   if(ids.includes(id))return;
@@ -79,7 +79,7 @@
   drafts[d.id]=ids;persist();closeDetails();render();
  }
  function skipFromDay(id,did){
-  const d=byDay(did||day);if(!d)return;
+  const d=byDay(did||day)||calendarDay();if(!d)return;
   drafts[d.id]=dayIds(d).filter(x=>x!==id);persist();closeDetails();render();
  }
  function resetDraft(){
@@ -123,22 +123,55 @@
   marker.on('click',()=>{focus(p.id);marker.closePopup();});
   if(!markerById.has(p.id)||kind==='primary')markerById.set(p.id,marker);
  }
+ function moveStop(id,target){
+  const d=calendarDay(),ids=dayIds(d),from=ids.indexOf(id);
+  if(from<0||target<0||target>=ids.length||from===target)return;
+  ids.splice(target,0,ids.splice(from,1)[0]);drafts[d.id]=ids;persist();render(true);
+ }
+ function travelConnector(a,b,d){
+  if(!valid(a)||!valid(b))return '<div class="leg-connector">Route not mapped</div>';
+  const km=distanceKm(a,b),walk=km<1.1,city=d.city==='Bangkok',mode=walk?'walking':city&&km<8?'transit':'driving';
+  const hint=walk?'Walk':city&&km<8?'Check BTS / MRT or Grab':'Grab / taxi';
+  const orig=point(a).join(','),dest=point(b).join(',');
+  const base='https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(orig)+'&destination='+encodeURIComponent(dest)+'&travelmode=';
+  // Only reuse original travel notes when the original adjacent pair still matches.
+  const i=d.stops.indexOf(b.id),original=i>0&&d.stops[i-1]===a.id?d.transfers[i]:'';
+  return '<details class="leg-connector"><summary><span class="leg-dots">⋮</span><span>'+hint+' <span class="leg-distance">· '+fmtDist(km)+' straight line</span></span><span class="leg-chevron">›</span></summary><div class="leg-expanded">'+(original?'<p>Original draft: '+escapeText(original)+'</p>':'')+'<p>Open live directions for actual route and travel time.</p><a href="'+base+'walking" target="_blank" rel="noopener">Walk ↗</a> <a href="'+base+'transit" target="_blank" rel="noopener">Transit ↗</a> <a href="'+base+'driving" target="_blank" rel="noopener">Car / Grab route ↗</a></div></details>';
+ }
  function listOneDay(d){
-  const ids=dayIds(d);
-  return '<div class="trip-header" style="--trip-color:'+d.color+'"><span>DAY '+(d.number||d.id)+'</span><span>'+escapeText(d.date)+' / '+escapeText(d.short)+'</span></div>'+
-   (!ids.length?'<div class="empty">All stops skipped for this day. Use nearby suggestions or Reset.</div>':'')+
-   ids.map((id,i)=>{
-    const p=lookup(id);if(!p)return '';
-    const originalIndex=d.stops.indexOf(id),transfer=originalIndex>=0?d.transfers[originalIndex]:'Inserted near the closest planned stop; travel time not estimated';
-    return '<article class="trip-stop" style="--trip-color:'+d.color+'"><div class="trip-stop-top"><div class="trip-index">'+(i+1)+'</div>'+
-     '<div class="trip-stop-main" role="button" tabindex="0" data-trip-focus="'+escapeText(id)+'" aria-label="Show '+escapeText(p.name)+' on map"><strong>'+escapeText(p.name)+'</strong><small>'+escapeText(cats(p)[0]||p.location_type)+'</small></div><span class="trip-step-arrow" aria-hidden="true">↗</span></div>'+
-     '<details class="trip-step-info"><summary>Travel details & options</summary><div class="trip-step-expanded">'+
-     '<p><b>GETTING THERE</b> '+escapeText(transfer)+'</p>'+
-     '<p>'+escapeText(p.highlights||'')+'</p>'+
-     '<div class="trip-stop-actions"><button type="button" data-trip-skip="'+escapeText(id)+'" data-trip-skip-day="'+d.id+'">Skip this stop</button>'+
-     '<button type="button" class="trip-directions" data-trip-focus="'+escapeText(id)+'">Place details &amp; Maps</button></div></div></details></article>';
+  const ids=dayIds(d),available=ids.map(lookup).filter(Boolean);
+  return '<div class="route-edit-head"><span>'+escapeText(d.short||'Daily route')+'</span><small>Drag to reorder</small></div>'+
+   '<div class="route-list">'+
+   available.map((p,i)=>{
+    const id=String(p.id),idx=ids.indexOf(id),events=calendarList().filter(e=>{const ep=calendarPlace(e);return ep&&String(ep.id)===id;});
+    return (i?travelConnector(available[i-1],p,d):'')+
+    '<article class="route-edit-card" data-route-id="'+escapeText(id)+'"><div class="route-card-row"><button class="route-drag" type="button" aria-label="Drag '+escapeText(p.name)+' to reorder" title="Drag to reorder">⠿</button><span class="route-order" style="--route-color:'+d.color+'">'+(idx+1)+'</span><button class="route-place" type="button" data-trip-focus="'+escapeText(id)+'"><strong>'+escapeText(p.name)+'</strong><small>'+escapeText(cats(p)[0]||p.location_type)+'</small></button><span class="route-glyph">'+symbolSVG(cats(p)[0]||'All',20)+'</span></div>'+
+    events.map(e=>'<div class="route-event-time">'+escapeText(e.kind==='timed'?'Fixed time · '+e.when:e.when)+'</div>').join('')+
+    '<details class="route-card-details"><summary>Options</summary><p>'+escapeText(p.highlights||'')+'</p><div class="route-actions"><button type="button" data-route-move="'+escapeText(id)+'" data-route-dir="-1" '+(idx===0?'disabled':'')+'>↑ Earlier</button><button type="button" data-route-move="'+escapeText(id)+'" data-route-dir="1" '+(idx===ids.length-1?'disabled':'')+'>↓ Later</button><button type="button" data-trip-skip="'+escapeText(id)+'" data-trip-skip-day="'+d.id+'">Remove</button></div></details></article>';
    }).join('')+
-   (d.wellness?'<details class="trip-wellness"><summary>Optional evening idea</summary><p>'+escapeText(d.wellness)+'</p></details>':'');
+   '</div>'+(!available.length?'<p class="cal-note">An open day. Add a location to start your route.</p>':'')+
+   '<details class="route-add"><summary>＋ Add location</summary><label class="route-search-label">Search saved places<input id="route-search" type="search" placeholder="Search '+escapeText(d.city)+'…" autocomplete="off"></label><div id="route-search-results"></div></details>'+
+   (d.wellness?'<details class="route-card-details route-evening"><summary>Optional evening idea</summary><p>'+escapeText(d.wellness)+'</p></details>':'');
+ }
+ function searchRoutePlaces(query=''){
+  const d=calendarDay(),el=$('route-search-results');if(!el)return;
+  const selected=new Set(dayIds(d));const q=query.trim().toLowerCase();
+  const matches=state.places.filter(p=>p.city===d.city&&!selected.has(String(p.id))&&String(p.name+' '+p.categories).toLowerCase().includes(q)).slice(0,20);
+  el.innerHTML=matches.length?matches.map(p=>'<button class="route-search-item" type="button" data-trip-add="'+escapeText(p.id)+'"><span>'+escapeText(p.name)+'</span><span>＋</span></button>').join(''):'<p class="cal-note">No matching saved places.</p>';
+ }
+ function wireRouteDrag(panel){
+  let drag=null,frame=0;
+  const clear=()=>{if(frame)cancelAnimationFrame(frame);frame=0;if(drag){drag.card.classList.remove('route-dragging');drag.target?.classList.remove('route-drop');}drag=null;};
+  function scrollTick(){if(!drag)return;const bounds=panel.getBoundingClientRect();if(drag.y<bounds.top+110)panel.scrollTop-=8;else if(drag.y>bounds.bottom-55)panel.scrollTop+=8;frame=requestAnimationFrame(scrollTick);}
+  panel.addEventListener('pointerdown',e=>{
+   const handle=e.target.closest('.route-drag');if(!handle||e.button!==0)return;
+   const card=handle.closest('[data-route-id]');drag={card,handle,id:card.dataset.routeId,pointer:e.pointerId,y:e.clientY,target:null};
+   handle.setPointerCapture(e.pointerId);card.classList.add('route-dragging');frame=requestAnimationFrame(scrollTick);e.preventDefault();
+  });
+  panel.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.pointer)return;drag.y=e.clientY;const cards=[...panel.querySelectorAll('[data-route-id]')];const target=cards.reduce((best,c)=>Math.abs(c.getBoundingClientRect().top+c.offsetHeight/2-e.clientY)<Math.abs(best.getBoundingClientRect().top+best.offsetHeight/2-e.clientY)?c:best,cards[0]);if(target!==drag.target){drag.target?.classList.remove('route-drop');drag.target=target;if(target!==drag.card)target.classList.add('route-drop');}});
+  panel.addEventListener('pointerup',e=>{if(!drag||e.pointerId!==drag.pointer)return;const id=drag.id,target=drag.target?.dataset.routeId;clear();if(target&&target!==id)moveStop(id,dayIds(calendarDay()).indexOf(target));});
+  panel.addEventListener('pointercancel',clear);
+  panel.addEventListener('lostpointercapture',clear);
  }
  function alternativesHtml(nearby){
   if(!showNear)return '';
@@ -206,7 +239,7 @@
   {id:'forming',city:'Bangkok',from:13,to:13,title:'Forming Forces — opening reception',venue:'West Eden, Sukhumvit 31',when:'18:00–21:00 · Bangkok',kind:'timed',match:'West Eden',source:'https://www.westedenbkk.com/exhibitions/forming-forces/',note:'Outside the current Chiang Mai route; only relevant if plans change.'},
   {id:'bosang',city:'Chiang Mai',from:15,to:16,title:'Bo Sang Umbrella Festival',venue:'Bo Sang Village',when:'Jan 15–17 expected · time TBA',kind:'tentative',place:'cm-bosangfestival',source:'https://thailandwhatson.com/events/bo-sang-umbrella-festival-2027/',note:'Expected dates, not yet officially confirmed. Check departure timing on Jan 16.'}
  ];
- const calendarDay=()=>days.find(d=>new RegExp('Jan '+calendarDate+'(?:\\D|$)').test(d.date));
+ const calendarDay=()=>days.find(d=>new RegExp('Jan '+calendarDate+'(?:\\D|$)').test(d.date))||{id:'extra-'+calendarDate,city:calendarDate>=13?'Chiang Mai':'Bangkok',date:'Jan '+calendarDate,number:calendarDate-6,short:'Open day',color:'#7655ED',stops:[],transfers:[]};
  const calendarCity=()=>calendarDay()?.city||(calendarDate>=13?'Chiang Mai':'Bangkok');
  const calendarList=()=>calendarEvents.filter(e=>calendarDate>=e.from&&calendarDate<=e.to);
  const calendarPlace=e=>lookup(e.place)||state.places.find(p=>e.match&&p.city===e.city&&String(p.name).toLowerCase().includes(e.match.toLowerCase()));
@@ -238,11 +271,12 @@
   $('itinerary-timeline').innerHTML='<div class="cal-heading"><h2>'+escapeText(title)+'</h2><p>'+escapeText(city)+' · Thailand local time (ICT)</p></div>'+
    (d?.warning?'<p class="cal-note">'+escapeText(d.warning)+'</p>':'')+
    '<div class="cal-section">EVENTS & EXHIBITIONS · OPTIONAL</div>'+
-   (events.length?events.map(e=>{const p=calendarPlace(e),away=e.city!==city;return '<article class="cal-card" id="cal-event-'+e.id+'"><span class="cal-tag '+e.kind+'">'+escapeText(eventNumber(e))+' · '+(away?'OTHER CITY · ':'')+(e.kind==='timed'?'FIXED TIME':e.kind==='tentative'?'TENTATIVE':'LIMITED RUN')+'</span><strong>'+escapeText(e.title)+'</strong><small>'+escapeText(e.when)+' · '+escapeText(e.venue)+'</small><details><summary>Details & links</summary><p>'+escapeText(e.note)+'</p><div class="cal-links"><a href="'+e.source+'" target="_blank" rel="noopener noreferrer">Event source ↗</a>'+(valid(p)&&!away?'<button type="button" data-trip-focus="'+escapeText(p.id)+'">View venue ↗</button>':'<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(e.venue+' '+e.city+' Thailand')+'">Venue map ↗</a>')+'</div></details></article>';}).join(''):'<p class="cal-note">No date-specific events added yet.</p>')+
+   (events.length?events.map(e=>{const p=calendarPlace(e),away=e.city!==city;return '<article class="cal-card" id="cal-event-'+e.id+'"><span class="cal-tag '+e.kind+'">'+escapeText(eventNumber(e))+' · '+(away?'OTHER CITY · ':'')+(e.kind==='timed'?'FIXED TIME':e.kind==='tentative'?'TENTATIVE':'LIMITED RUN')+'</span><strong>'+escapeText(e.title)+'</strong><small>'+escapeText(e.when)+' · '+escapeText(e.venue)+'</small><details><summary>Details & links</summary><p>'+escapeText(e.note)+'</p><div class="cal-links"><a href="'+e.source+'" target="_blank" rel="noopener noreferrer">Event source ↗</a>'+(valid(p)&&!away?'<button type="button" data-trip-focus="'+escapeText(p.id)+'">View venue ↗</button>':'<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(e.venue+' '+e.city+' Thailand')+'">Venue map ↗</a>')+(valid(p)&&!away&&!planned.some(x=>String(x.id)===String(p.id))?'<button type="button" data-trip-add="'+escapeText(p.id)+'">＋ Add to route</button>':'')+'</div></details></article>';}).join(''):'<p class="cal-note">No date-specific events added yet.</p>')+
    '<div class="cal-section">OUR ROUTE · FLEXIBLE SEQUENCE</div>'+
    (d?listOneDay(d):'<p class="cal-note">No itinerary assigned to this date. City is a planning assumption.</p>')+
    (d?'<details class="cal-route-options"><summary>Route options</summary><div class="cal-options"><label><input type="checkbox" id="cal-show-near" '+(showNear?'checked':'')+'> Nearby alternatives</label><label>Within <select id="cal-radius"><option value="1" '+(radiusKm===1?'selected':'')+'>1 km</option><option value="3" '+(radiusKm===3?'selected':'')+'>3 km</option><option value="7" '+(radiusKm===7?'selected':'')+'>7 km</option><option value="20" '+(radiusKm===20?'selected':'')+'>20 km</option></select></label><button type="button" id="cal-reset">Reset draft</button></div></details>'+alternativesHtml(nearby):'')+
    '<p class="cal-note">Numbered pins follow the route. E-numbered events are optional, not scheduled stops. A small clock marks a route stop with a calendar event. Map lines indicate sequence, not directions.</p>';
+  searchRoutePlaces();
   if(!preserveView){if(points.length>1)map.fitBounds(points,{paddingTopLeft:[36,95],paddingBottomRight:[36,45],maxZoom:14,animate:false});else if(points.length)map.setView(points[0],13,{animate:false});else map.setView(city==='Bangkok'?[13.746,100.534]:[18.788,98.986],12,{animate:false});}
   return true;
  }
@@ -250,6 +284,14 @@
   const style=document.createElement('style');
   style.textContent=`
    #calendar-strip[hidden],#itinerary-timeline[hidden]{display:none!important}
+   #itinerary-timeline .route-edit-head{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ui-muted);font:600 11px/1.4 DM Sans,sans-serif;margin:8px 0}
+   #itinerary-timeline .route-edit-head small{font-size:10px}
+   #itinerary-timeline .route-edit-card{padding:9px 10px;border:1px solid var(--ui-border);border-radius:14px;background:var(--ui-panel);color:var(--ui-text);box-shadow:0 2px 6px var(--ui-shadow)}
+   .route-card-row{display:flex;align-items:center;gap:8px;min-height:36px}.route-drag{touch-action:none;cursor:grab;flex:none;border:0;background:transparent;color:var(--ui-muted);font-size:23px;line-height:1;min-width:25px;min-height:38px;padding:0}.route-dragging{opacity:.55}.route-edit-card.route-drop{outline:2px solid var(--ui-primary);outline-offset:2px}
+   .route-order{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:9px;background:var(--route-color);color:#fff;font:800 12px/1 DM Sans,sans-serif}.route-place{display:flex;flex:1;min-width:0;flex-direction:column;align-items:flex-start;gap:3px;background:none;border:0;color:var(--ui-text);text-align:left;padding:0}.route-place strong{font:750 13px/1.3 DM Sans,sans-serif;overflow-wrap:anywhere}.route-place small{font:500 11px/1.2 DM Sans,sans-serif;color:var(--ui-muted)}.route-glyph{color:var(--ui-primary);flex:none}.route-glyph svg{stroke:currentColor!important;fill:none!important}
+   .route-card-details{margin:7px 0 0;color:var(--ui-muted);font:500 11px/1.4 DM Sans,sans-serif}.route-card-details summary{cursor:pointer;color:var(--ui-primary);padding:4px 0}.route-card-details p{margin:6px 0}.route-actions{display:flex;gap:5px;flex-wrap:wrap}.route-actions button,.route-search-item{border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-chip);color:var(--ui-text);padding:7px;font:650 11px DM Sans,sans-serif}.route-actions button:disabled{opacity:.4}.route-event-time{margin:5px 0 0 35px;color:var(--ui-accent);font:700 11px DM Sans,sans-serif}
+   .leg-connector{margin:0 0 0 24px;color:var(--ui-muted);font:600 11px/1.4 DM Sans,sans-serif}.leg-connector summary{display:flex;gap:8px;align-items:center;list-style:none;min-height:33px;cursor:pointer}.leg-connector summary::-webkit-details-marker{display:none}.leg-dots{font-size:20px;color:var(--ui-primary)}.leg-distance{font-weight:500}.leg-chevron{margin-left:auto;margin-right:12px}.leg-expanded{padding:4px 0 10px 17px}.leg-expanded p{margin:4px 0}.leg-expanded a{color:var(--ui-primary);display:inline-block;margin:5px 10px 3px 0;font-weight:700;text-decoration:underline}
+   .route-add{margin:12px 0;border:1px dashed var(--ui-primary);border-radius:13px;background:var(--ui-panel);padding:11px;color:var(--ui-text);font:650 13px DM Sans,sans-serif}.route-add summary{cursor:pointer;color:var(--ui-primary)}.route-search-label{display:block;font-size:11px;color:var(--ui-muted);margin:10px 0}.route-search-label input{display:block;width:100%;margin-top:5px;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-chip);color:var(--ui-text);padding:10px;font-size:16px}.route-search-item{width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;margin:4px 0;padding:10px}.route-evening{padding:8px;border-radius:10px;background:var(--ui-panel)}
    #itinerary-timeline{position:absolute;inset:0;z-index:550;background:var(--ui-bg);color:var(--ui-text);overflow:auto;overscroll-behavior:contain;padding:90px 16px max(24px,env(safe-area-inset-bottom));font-family:DM Sans,sans-serif}
    .timeline-mode #locate{visibility:hidden}
    .timeline-mode #calendar-strip{width:min(530px,calc(100vw - 76px))}
@@ -290,7 +332,9 @@
   document.head.appendChild(style);
   const panel=document.createElement('section');panel.id='itinerary-timeline';panel.hidden=true;panel.setAttribute('aria-label','Daily itinerary timeline');$('map').parentElement.appendChild(panel);
   $('discover-toggle').addEventListener('click',e=>{if(mode!=='itinerary')return;e.preventDefault();e.stopImmediatePropagation();closeDetails();setDiscoverOpen(false);setItineraryView(itineraryView==='map'?'timeline':'map');},true);
-  panel.addEventListener('click',e=>{if(e.target.closest('#cal-reset')){resetDraft();return;}if(e.target.closest('[data-trip-focus]'))setItineraryView('map');tripClick(e);});
+  wireRouteDrag(panel);
+  panel.addEventListener('input',e=>{if(e.target.id==='route-search')searchRoutePlaces(e.target.value);});
+  panel.addEventListener('click',e=>{const m=e.target.closest('[data-route-move]');if(m){moveStop(m.dataset.routeMove,dayIds(calendarDay()).indexOf(m.dataset.routeMove)+Number(m.dataset.routeDir));return;}if(e.target.closest('#cal-reset')){resetDraft();return;}if(e.target.closest('[data-trip-focus]'))setItineraryView('map');tripClick(e);});
   panel.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-trip-focus]')){e.preventDefault();setItineraryView('map');focus(e.target.dataset.tripFocus);}});
   panel.addEventListener('change',e=>{if(e.target.id==='cal-show-near'){showNear=e.target.checked;render(true);}else if(e.target.id==='cal-radius'){radiusKm=Number(e.target.value)||3;render(true);}});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mode==='itinerary'&&itineraryView==='timeline'){setItineraryView('map');}});
